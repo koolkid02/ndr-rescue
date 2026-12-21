@@ -1,0 +1,18 @@
+.venv/
+__pycache__/
+*.pyc
+.env
+.mypy_cache/
+.ruff_cache/
+.pytest_cache/
+*.db
+*.db-wal
+*.db-shm
+
+# pilot data from the brief: never commit (public repo rule)
+tests/data_provided/
+
+# material supplied by Dellivery for the pilot: keep it out of the public repo
+docs/client_brief.md
+docs/kickoff_transcript.md
+docs/README.md
