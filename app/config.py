@@ -23,6 +23,7 @@ class Settings:
     llm_timeout_seconds: float = 1.5
     llm_min_confidence: float = 0.6
     llm_breaker_after: int = 3  # consecutive failures before the model is skipped for a while
+    llm_thinking_level: str | None = None  # opt-in, Gemini 3.x: minimal, low, medium or high
     llm_thinking_budget: int | None = (
         None  # opt-in: 0 asks Gemini to skip "thinking" (faster); unset = default
     )
