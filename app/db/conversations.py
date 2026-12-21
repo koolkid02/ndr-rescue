@@ -313,6 +313,11 @@ def clear_typed_pincode(conn: sqlite3.Connection, awb: str) -> None:
     conn.commit()
 
 
+def _call_status(res: Any) -> str:
+    extra = ":".join(str(x) for x in (res.http_status or "", res.detail) if x != "")
+    return f"{res.status}:{extra}" if extra else str(res.status)  # e.g. error:429:RESOURCE_EXHAUSTED
+
+
 def add_llm_call(
     conn: sqlite3.Connection, case_id: str, trace_id: str, node: str, res: Any, now: datetime
 ) -> None:
@@ -320,6 +325,6 @@ def add_llm_call(
     conn.execute(
         "INSERT INTO llm_calls VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         (str(uuid.uuid4()), case_id, trace_id, node, res.model or "none", res.input_tokens, res.output_tokens,
-         res.cost_paise, res.latency_ms, res.status, _iso(now)),
+         res.cost_paise, res.latency_ms, _call_status(res), _iso(now)),
     )  # fmt: skip
     conn.commit()

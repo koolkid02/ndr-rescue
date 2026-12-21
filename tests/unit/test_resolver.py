@@ -96,3 +96,20 @@ def test_unknown_everywhere_for_small_talk() -> None:
 
 def test_pincode_status_enum_values_match_the_resolver_states() -> None:
     assert {s.value for s in PincodeStatus} <= {"serviceable", "not_serviceable", "unknown"}
+
+
+def test_a_question_with_a_day_word_is_chatter_not_a_delivery_date() -> None:
+    for text in (
+        "What is the cricket score today?",
+        "Aaj match kaun jeeta?",
+        "आज मैच कौन जीता?",
+        "இன்று மேட்ச் யார் ஜெயித்தார்?",
+    ):
+        assert resolve(text, MON).safe.date == "unknown", text
+
+
+def test_real_delivery_questions_and_requests_still_resolve() -> None:
+    for text, day in (("Can you deliver tomorrow?", date(2026, 12, 22)), ("kal kab aayenge, kal shaam theek hai", date(2026, 12, 22)),  # noqa: E501
+                      ("When can you come tomorrow?", date(2026, 12, 22)), ("aaj shaam ko aa jao", date(2026, 12, 21)),  # noqa: E501
+                      ("kal", date(2026, 12, 22)), ("Tomorrow evening please", date(2026, 12, 22))):  # fmt: skip  # noqa: E501
+        assert resolve(text, MON).safe.date == day, text

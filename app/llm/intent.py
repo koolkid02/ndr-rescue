@@ -44,6 +44,11 @@ class IntentResult:
     output_tokens: int = 0
     cost_paise: float = 0.0
     model: str = ""
+    http_status: int = 0  # the HTTP code when the provider answered, else 0
+    detail: str = (
+        ""  # the provider's error type (e.g. RESOURCE_EXHAUSTED) or the exception class: never message text
+    )
+    retry_after: float = 0.0  # seconds the provider asked us to wait, if it said so
 
 
 class IntentClassifier(Protocol):

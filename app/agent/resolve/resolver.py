@@ -10,9 +10,11 @@ from dataclasses import dataclass
 from datetime import date
 from typing import Literal
 
+import regex
+
 from app.agent.ports import PincodeChecker, PincodeStatus
 from app.agent.resolve.address import AddressParts, extract_address
-from app.agent.resolve.dates import resolve_date
+from app.agent.resolve.dates import DateResolution, resolve_date
 from app.agent.resolve.intent import detect_confirmation, detect_opt_out
 from app.agent.resolve.slots import resolve_slot
 from app.agent.resolve.types import Confirmation, OptOut, Slot, Unknown
@@ -50,9 +52,33 @@ class Resolution:
     decisions: tuple[ResolveDecision, ...]
 
 
+_WH = regex.compile(
+    r"(?<![\w])(?:what|who|when|where|why|how|which|kaun|kya|kab|kahan|kyun|kaise|kitna"
+    r"|कौन|क्या|कब|कहाँ|क्यों|कैसे|कितना|யார்|என்ன|எப்போது|எங்கே|ஏன்|எப்படி|ఎవరు|ఏమిటి|ఎప్పుడు|ಯಾರು|ಏನು|ಯಾವಾಗ)(?![\w])",
+    regex.I,
+)
+_DELIVERY_CUE = regex.compile(
+    r"(?<![\w])(?:deliver\w*|send|come|bring|ship\w*|parcel|package|bhej\w*|aa(?:o|na|ye\w*|jao|jaiye|iye)?|dena"
+    r"|भेज\w*|आ(?:ओ|ना|ये\w*|जाओ|इए)?|डिलीवर\w*|देना|ஆர்டர்|டெலிவரி|வாருங்கள்|அனுப்ப\w*)(?![\w])",
+    regex.I,
+)
+
+
+def _chatter(text: str, slot_known: bool, d: DateResolution) -> bool:
+    """ "What is the cricket score today?" is not a delivery date: a question with a relative day word,
+    no slot and nothing about delivering. (Weekdays and written dates are never second-guessed.)"""
+    question = "?" in text or bool(_WH.search(text))
+    return (
+        d.rule_id == "DATE-REL-01" and not slot_known and len(text.split()) >= 3
+        and question and not _DELIVERY_CUE.search(text)
+    )  # fmt: skip
+
+
 def resolve(text: str, today: date, pincodes: PincodeChecker | None = None) -> Resolution:
     d = resolve_date(text, today)
     s = resolve_slot(text)
+    if not isinstance(d.value, str) and _chatter(text, s.value != "unknown", d):
+        d = DateResolution("unknown", "DATE-CHATTER-01", "off_topic_question")
     opt, opt_rule = detect_opt_out(text)
     conf, conf_rule = detect_confirmation(text)
     addr = extract_address(text)

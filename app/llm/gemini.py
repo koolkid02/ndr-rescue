@@ -39,6 +39,23 @@ def _urllib_post(url: str, headers: dict[str, str], body: bytes, timeout: float)
         return e.code, e.read()
 
 
+def _error_kind(raw: bytes) -> tuple[str, float]:
+    """(Google's error type such as RESOURCE_EXHAUSTED, the retry delay it asked for). No message text."""
+    try:
+        err = json.loads(raw).get("error", {})
+        delay = next(
+            (
+                d.get("retryDelay")
+                for d in err.get("details", [])
+                if isinstance(d, dict) and d.get("retryDelay")
+            ),
+            "0s",
+        )
+        return str(err.get("status", "UNKNOWN")), float(str(delay).rstrip("s") or 0)
+    except (ValueError, TypeError, AttributeError):
+        return "UNPARSEABLE_ERROR", 0.0
+
+
 class GeminiClassifier:
     def __init__(
         self,
@@ -46,20 +63,17 @@ class GeminiClassifier:
         model: str,
         *,
         timeout: float = 1.5,
-        price_in_paise_per_m: float = 0.0,
-        price_out_paise_per_m: float = 0.0,
+        price_in_usd_per_m: float = 0.0,
+        price_out_usd_per_m: float = 0.0,
+        usd_to_inr: float = 88.0,
         thinking_budget: int | None = None,
         thinking_level: str | None = None,
         post: Post = _urllib_post,
         clock: Callable[[], float] = time.monotonic,
     ) -> None:
         self._key, self._model, self._timeout = api_key, model, timeout
-        self._pin, self._pout, self._post, self._clock = (
-            price_in_paise_per_m,
-            price_out_paise_per_m,
-            post,
-            clock,
-        )
+        self._pin, self._pout, self._fx = price_in_usd_per_m, price_out_usd_per_m, usd_to_inr
+        self._post, self._clock = post, clock
         self._thinking = thinking_budget
         self._level = thinking_level
 
@@ -100,20 +114,35 @@ class GeminiClassifier:
         headers = {"Content-Type": "application/json", "x-goog-api-key": self._key}
 
         def done(
-            status: str, intent: str | None = None, conf: float = 0.0, tin: int = 0, tout: int = 0
-        ) -> IntentResult:
-            cost = (tin * self._pin + tout * self._pout) / 1_000_000
+            status: str, intent: str | None = None, conf: float = 0.0, tin: int = 0, tout: int = 0,
+            http: int = 0, detail: str = "", retry: float = 0.0,
+        ) -> IntentResult:  # fmt: skip
+            usd = (tin * self._pin + tout * self._pout) / 1_000_000
             ms = int((self._clock() - start) * 1000)
-            return IntentResult(intent, conf, status, ms, tin, tout, cost, self._model)  # type: ignore[arg-type]  # noqa: E501
+            cost = usd * self._fx * 100
+            return IntentResult(
+                intent,
+                conf,
+                status,  # type: ignore[arg-type]
+                ms,
+                tin,
+                tout,
+                cost,
+                self._model,
+                http,
+                detail,
+                retry,
+            )
 
         try:
             code, raw = self._post(url, headers, self._body(req), self._timeout)
-        except (TimeoutError, OSError):  # socket timeouts, DNS, resets
-            return done("timeout")
-        except Exception:
-            return done("error")
+        except (TimeoutError, OSError) as e:  # socket timeouts, DNS, resets
+            return done("timeout", detail=type(e).__name__)
+        except Exception as e:
+            return done("error", detail=type(e).__name__)
         if code != 200:
-            return done("error")  # includes 429 (quota) and 404 (model id rejected): the caller falls back
+            kind, retry = _error_kind(raw)  # Google's own error type; its message text is not kept
+            return done("error", http=code, detail=kind, retry=retry)
         try:
             data: Any = json.loads(raw)
             usage = data.get("usageMetadata", {})
@@ -121,7 +150,7 @@ class GeminiClassifier:
             out = json.loads(data["candidates"][0]["content"]["parts"][0]["text"])
             intent, conf = str(out["intent"]), float(out["confidence"])
         except (KeyError, IndexError, TypeError, ValueError):
-            return done("invalid")
+            return done("invalid", http=200, detail="unparseable_answer")
         if intent not in INTENTS or not 0.0 <= conf <= 1.0:
-            return done("invalid", tin=tin, tout=tout)
-        return done("ok", intent, conf, tin, tout)
+            return done("invalid", tin=tin, tout=tout, http=200, detail="answer_out_of_range")
+        return done("ok", intent, conf, tin, tout, http=200)

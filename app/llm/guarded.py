@@ -7,6 +7,7 @@ conversation carries on with the deterministic rules alone. The classifier is ne
 from __future__ import annotations
 
 import time
+from collections import deque
 from collections.abc import Callable
 from dataclasses import replace
 
@@ -21,15 +22,24 @@ class GuardedClassifier:
         min_confidence: float = 0.6,
         breaker_after: int = 3,
         cooldown_seconds: float = 30.0,
+        max_per_minute: int = 0,
         clock: Callable[[], float] = time.monotonic,
     ) -> None:
         self._inner, self._floor = inner, min_confidence
         self._after, self._cooldown, self._clock = breaker_after, cooldown_seconds, clock
         self._fails, self._open_until = 0, 0.0
+        self._max_rpm, self._stamps = max_per_minute, deque()  # type: ignore[var-annotated]
 
     def classify(self, req: IntentRequest) -> IntentResult:
         if self._clock() < self._open_until:
             return IntentResult(None, status="circuit_open")  # recently failing: do not wait for it again
+        if self._max_rpm:  # over our own budget: do not call, do not wait, let the rules answer
+            now = self._clock()
+            while self._stamps and now - self._stamps[0] >= 60:
+                self._stamps.popleft()
+            if len(self._stamps) >= self._max_rpm:
+                return IntentResult(None, status="skipped", detail="local_rate_limit")
+            self._stamps.append(now)
         try:
             res = self._inner.classify(req)
         except Exception:

@@ -36,14 +36,18 @@ def test_a_good_answer_is_parsed_with_tokens_latency_and_cost() -> None:
     ticks = iter([0.0, 0.25])
     c = gemini(
         lambda *a: (200, reply()),
-        price_in_paise_per_m=10_000,
-        price_out_paise_per_m=40_000,
+        price_in_usd_per_m=0.30,
+        price_out_usd_per_m=2.50,
+        usd_to_inr=88.0,
         clock=lambda: next(ticks),
     )
     r = c.classify(req())
     assert (r.intent, r.confidence, r.status) == ("payment", 0.9, "ok")
     assert (r.input_tokens, r.output_tokens, r.latency_ms) == (100, 8, 250)
-    assert r.cost_paise == pytest.approx((100 * 10_000 + 8 * 40_000) / 1_000_000)
+    assert r.cost_paise == pytest.approx(
+        (100 * 0.30 + 8 * 2.50) / 1_000_000 * 88.0 * 100
+    )  # list price, in paise
+    assert r.cost_paise > 0  # tokens are never logged as free
 
 
 def test_the_key_goes_in_a_header_never_the_url_and_never_the_repr() -> None:
@@ -70,7 +74,7 @@ def test_the_key_goes_in_a_header_never_the_url_and_never_the_repr() -> None:
         (lambda *a: (200, reply("payment", 7.0)), "invalid"),  # confidence out of range
     ],
 )
-def test_every_failure_becomes_a_status_never_an_exception(post, status: str) -> None:  # type: ignore[no-untyped-def]
+def test_every_failure_becomes_a_status_never_an_exception(post, status: str) -> None:  # type: ignore[no-untyped-def]  # noqa: E501
     r = gemini(post).classify(req())
     assert r.intent is None and r.status == status
 
@@ -121,3 +125,23 @@ def test_thinking_level_is_the_gemini_3_knob_and_wins_over_a_budget() -> None:
 
     gemini(post, thinking_level="minimal", thinking_budget=0).classify(req())
     assert bodies[0]["generationConfig"]["thinkingConfig"] == {"thinkingLevel": "minimal"}
+
+
+def test_a_failed_call_says_which_http_status_and_error_type_but_never_the_message() -> None:
+    body = json.dumps({"error": {"code": 429, "status": "RESOURCE_EXHAUSTED", "message": "quota for my private text",  # noqa: E501
+                                 "details": [{"retryDelay": "12s"}]}}).encode()  # fmt: skip
+    r = gemini(lambda *a: (429, body)).classify(req())
+    assert (r.status, r.http_status, r.detail, r.retry_after) == ("error", 429, "RESOURCE_EXHAUSTED", 12.0)
+    assert "private text" not in repr(r)
+    t = gemini(lambda *a: (_ for _ in ()).throw(TimeoutError())).classify(req())
+    assert (t.status, t.http_status, t.detail) == ("timeout", 0, "TimeoutError")
+
+
+def test_our_own_rate_limit_skips_the_call_instead_of_waiting_or_failing() -> None:
+    now = [0.0]
+    inner = FakeClassifier({"pay": "payment"})
+    g = GuardedClassifier(inner, max_per_minute=2, clock=lambda: now[0])
+    assert [g.classify(req("pay")).status for _ in range(3)] == ["ok", "ok", "skipped"]
+    assert len(inner.seen) == 2  # the third never left
+    now[0] = 61.0
+    assert g.classify(req("pay")).status == "ok"

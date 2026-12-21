@@ -12,6 +12,7 @@ live conversation. Reports accuracy by language, latency, tokens and cost. No cu
 from __future__ import annotations
 
 import json
+import os
 import statistics
 import sys
 import time
@@ -58,6 +59,8 @@ def main() -> int:
     lat_rules: list[float] = []
     lat_model: list[float] = []
     calls = Counter()
+    errors: Counter[str] = Counter()  # "error http=429 RESOURCE_EXHAUSTED": counts only, never message text
+    retries = 0
     tokens_in = tokens_out = 0
     cost = 0.0
     wrong: list[tuple[str, str, str, str]] = []
@@ -80,11 +83,22 @@ def main() -> int:
                 if text is None:
                     calls["skipped_address_or_unknown_reason"] += 1
                 else:
-                    res = clf.classify(
-                        IntentRequest(text, guard.messages[0].language, "asking", r["reason_code"])
-                    )
+                    request = IntentRequest(text, guard.messages[0].language, "asking", r["reason_code"])
+                    res = clf.classify(request)
+                    for _ in range(2):  # a rate-limit answer says how long to wait: honour it, twice at most
+                        if res.http_status != 429:
+                            break
+                        retries += 1
+                        time.sleep(min(res.retry_after or 15.0, 60.0))
+                        res = clf.classify(request)
                     calls[res.status] += 1
-                    lat_model.append(res.latency_ms)
+                    if res.status not in ("ok", "low_confidence"):
+                        errors[f"{res.status} http={res.http_status or '-'} {res.detail or '-'}"] += 1
+                    if res.status not in ("circuit_open", "skipped"):  # only real calls have a latency
+                        lat_model.append(res.latency_ms)
+                    time.sleep(
+                        float(os.environ.get("EVAL_PACE_SECONDS", "0"))
+                    )  # stay under a free-tier limit
                     tokens_in, tokens_out, cost = (
                         tokens_in + res.input_tokens,
                         tokens_out + res.output_tokens,
@@ -117,6 +131,8 @@ def main() -> int:
         report |= {
             "accuracy_pct_rules_plus_model": table("model"),
             "model_calls": dict(calls),
+            "failures_by_http_status_and_type": dict(errors.most_common()),
+            "rate_limit_retries": retries,
             "latency_ms_model": {
                 "p50": pct(lat_model, 0.5),
                 "p95": pct(lat_model, 0.95),

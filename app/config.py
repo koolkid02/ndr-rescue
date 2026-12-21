@@ -27,8 +27,12 @@ class Settings:
     llm_thinking_budget: int | None = (
         None  # opt-in: 0 asks Gemini to skip "thinking" (faster); unset = default
     )
-    llm_price_in_paise_per_m: float = 0.0  # price per million tokens in paise; free tier = 0
-    llm_price_out_paise_per_m: float = 0.0
+    # Cost is logged at LIST price even on the free tier, so cost per rescued shipment is meaningful.
+    # Gemini 3.5 Flash-Lite as reported: $0.30 in and $2.50 out per million tokens (confirm on Google's page).
+    llm_price_in_usd_per_m: float = 0.30
+    llm_price_out_usd_per_m: float = 2.50
+    usd_to_inr: float = 88.0  # an assumption, not a live rate
+    llm_max_rpm: int = 0  # calls per minute we allow ourselves; 0 = no local limit
 
     @classmethod
     def from_env(cls) -> Settings:
@@ -48,6 +52,8 @@ class Settings:
             llm_breaker_after=int(e.get("LLM_BREAKER_AFTER", "3")),
             llm_thinking_level=(e.get("LLM_THINKING_LEVEL") or "").lower() or None,
             llm_thinking_budget=int(e["LLM_THINKING_BUDGET"]) if e.get("LLM_THINKING_BUDGET") else None,
-            llm_price_in_paise_per_m=float(e.get("LLM_PRICE_IN_PAISE_PER_M", "0")),
-            llm_price_out_paise_per_m=float(e.get("LLM_PRICE_OUT_PAISE_PER_M", "0")),
+            llm_price_in_usd_per_m=float(e.get("LLM_PRICE_IN_USD_PER_M", "0.30")),
+            llm_price_out_usd_per_m=float(e.get("LLM_PRICE_OUT_USD_PER_M", "2.50")),
+            usd_to_inr=float(e.get("USD_TO_INR", "88")),
+            llm_max_rpm=int(e.get("LLM_MAX_RPM", "0")),
         )

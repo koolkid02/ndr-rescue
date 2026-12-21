@@ -33,8 +33,9 @@ def build_classifier(settings: Settings) -> IntentClassifier | None:
         settings.gemini_api_key,
         settings.llm_model,
         timeout=settings.llm_timeout_seconds,
-        price_in_paise_per_m=settings.llm_price_in_paise_per_m,
-        price_out_paise_per_m=settings.llm_price_out_paise_per_m,
+        price_in_usd_per_m=settings.llm_price_in_usd_per_m,
+        price_out_usd_per_m=settings.llm_price_out_usd_per_m,
+        usd_to_inr=settings.usd_to_inr,
         thinking_budget=settings.llm_thinking_budget,
         thinking_level=settings.llm_thinking_level,
     )
