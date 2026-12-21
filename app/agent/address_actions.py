@@ -9,7 +9,9 @@ from __future__ import annotations
 
 from typing import Any
 
-from app.agent.address_flow import MAX_BAD_PINCODES, AddressView, assess
+import regex
+
+from app.agent.address_flow import MAX_BAD_PINCODES, AddressView, assess, city_needed
 from app.agent.conversation import Conversation
 from app.agent.decide import Action, Booked
 from app.agent.ports import PincodeStatus
@@ -19,18 +21,27 @@ from app.db import conversations as db
 from app.messages.templates import fmt_date
 
 Key = tuple[str, dict[str, str]]
-NEED_ORDER = ("line1", "house_number", "landmark", "pincode")
+NEED_ORDER = ("line1", "house_number", "landmark", "pincode", "city")
+_PLAIN_CITY = regex.compile(r"[\p{L}\p{M}]+(?: [\p{L}\p{M}]+){0,2}")
 ADDRESS_STAGES = ("confirm_file", "collect", "confirm_new")
 
 
-def merge_typed(rt: Any, conv: Conversation, parts: AddressParts, f: SafeFields) -> AddressView:
+def merge_typed(rt: Any, conv: Conversation, parts: AddressParts, f: SafeFields, raw: str) -> AddressView:
     """Fold what this message said about the address into the customer's open typed address."""
+    city = parts.city
+    plain = raw.strip()
+    if (  # we asked for the city and got a short plain word or two back: that is the city
+        conv.awaiting_city and not city and not (parts.line1 or parts.landmark or parts.pincode)
+        and f.pincode == "missing" and f.confirmation == "unknown" and f.opt_out == "none"
+        and isinstance(f.date, str) and f.slot == "unknown" and _PLAIN_CITY.fullmatch(plain)
+    ):  # fmt: skip
+        city = plain.title()
     tried_pincode = f.pincode in ("invalid_format", "ambiguous") or parts.pincode is not None
-    if not (parts.line1 or parts.landmark or parts.city or tried_pincode):
+    if not (parts.line1 or parts.landmark or city or tried_pincode):
         return AddressView(False, (), "", False)
     problem = ""
     save: dict[str, str | None] = {
-        "line1": parts.line1, "landmark": parts.landmark, "city": parts.city, "pincode": None,
+        "line1": parts.line1, "landmark": parts.landmark, "city": city, "pincode": None,
     }  # fmt: skip
     if f.pincode in ("invalid_format", "ambiguous"):
         problem = "invalid"
@@ -42,7 +53,13 @@ def merge_typed(rt: Any, conv: Conversation, parts: AddressParts, f: SafeFields)
             problem = "not_served" if status is PincodeStatus.NOT_SERVICEABLE else "unverified"
     typed = db.save_typed_address(rt.conn, conv.awb, save, rt.clock())
     mine = {k: getattr(typed, k) for k in ("line1", "landmark", "city", "pincode")}
-    return assess(mine, conv.needs, details_given=True, pincode_problem=problem)  # type: ignore[arg-type]
+    file = db.file_address(rt.conn, conv.awb)
+    needs = (
+        conv.needs | {"city"} if city_needed(typed.pincode, file.pincode if file else None) else conv.needs
+    )
+    view = assess(mine, needs, details_given=True, pincode_problem=problem)  # type: ignore[arg-type]
+    conv.awaiting_city = "city" in view.missing
+    return view
 
 
 def address_text(rt: Any, conv: Conversation, which: str) -> str:
@@ -51,8 +68,22 @@ def address_text(rt: Any, conv: Conversation, which: str) -> str:
     return db.format_address(db.effective_address(file, typed))
 
 
-def _missing(conv: Conversation, view: AddressView, declined: bool) -> str:
-    wanted = [n for n in NEED_ORDER if n in conv.needs] if declined else list(view.missing)
+def current_missing(rt: Any, conv: Conversation) -> list[str]:
+    """What is still outstanding for the address typed so far (the pincode-prefix city rule included)."""
+    typed = db.open_typed_address(rt.conn, conv.awb)
+    file = db.file_address(rt.conn, conv.awb)
+    mine = {k: getattr(typed, k, None) for k in ("line1", "landmark", "city", "pincode")}
+    needs = (
+        conv.needs | {"city"} if city_needed(mine["pincode"], file.pincode if file else None) else conv.needs
+    )
+    return list(assess(mine, needs, details_given=False, pincode_problem="").missing)  # type: ignore[arg-type]
+
+
+def _missing(rt: Any, conv: Conversation, view: AddressView, declined: bool) -> str:
+    if declined:
+        wanted = [n for n in NEED_ORDER if n in conv.needs]
+    else:
+        wanted = list(view.missing) or current_missing(rt, conv)
     return "|".join(wanted or [n for n in NEED_ORDER if n in conv.needs])
 
 
@@ -115,7 +146,9 @@ def run(
             if declined:
                 db.discard_typed_address(rt.conn, conv.awb)
             conv.addr_stage = "collect"
-            return [("ask_address", {"missing": _missing(conv, view, declined)})]
+            missing = _missing(rt, conv, view, declined)
+            conv.awaiting_city = "city" in missing.split("|")
+            return [("ask_address", {"missing": missing})]
         case "bad_pincode" | "pincode_not_served":
             return _bad_pincode(rt, conv, a.kind, handoff)
         case "confirm_new_address":

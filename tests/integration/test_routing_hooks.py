@@ -183,7 +183,7 @@ def test_a_reschedule_request_is_honoured_whatever_the_ndr_reason(reason: str) -
 def test_address_details_go_to_the_address_flow_whatever_the_ndr_reason(reason: str) -> None:
     env = Env(lang="en", reason=reason)
     cid = env.start()["conversation_id"]
-    reply = env.say(cid, "My address is Flat 12, Gandhi Nagar, near SBI ATM, pincode 560038")
+    reply = env.say(cid, "My address is Flat 12, Gandhi Nagar, near SBI ATM, Bengaluru, pincode 560038")
     assert "update your delivery address to" in reply[0] and "Flat 12" in reply[0] and "560038" in reply[0]
     assert (
         env.fake.posts() == [] and env.fake.address_updates(AWB) == 0
@@ -195,7 +195,7 @@ def test_a_customer_who_changes_topic_mid_conversation_is_re_routed_and_the_date
     cid = env.start()["conversation_id"]
     env.say(cid, "Tomorrow evening")  # a proposal is pending...
     reply = env.say(
-        cid, "Actually my address is wrong, it is Flat 12, Gandhi Nagar, pincode 560038"
+        cid, "Actually my address is wrong, it is Flat 12, Gandhi Nagar, Bengaluru, pincode 560038"
     )  # ...an address claim
     assert "update your delivery address" in reply[0] and env.fake.posts() == []
     done = env.say(cid, "Yes")  # address written, then the kept date comes back for confirmation
@@ -222,7 +222,7 @@ def test_a_bare_ok_follows_the_reason_to_its_default_tool() -> None:
 def test_the_routing_decision_is_in_the_audit_trail_without_the_customers_words() -> None:
     env = Env(lang="en", reason="ADDRESS_ISSUE")
     cid = env.start()["conversation_id"]
-    env.say(cid, "Flat 12, Gandhi Nagar, pincode 560038")
+    env.say(cid, "Flat 12, Gandhi Nagar, Bengaluru, pincode 560038")
     shown = " ".join(j for _, j in audit(env, "decide")) + " ".join(d for d, _ in audit(env, "decide"))
     shown += " ".join(j for _, j in audit(env, "resolve"))
     assert "confirm_new_address" in shown and "Gandhi" not in shown and "560038" not in shown

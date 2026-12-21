@@ -162,13 +162,13 @@ T: Final[dict[str, dict[str, str]]] = {
 
 FIELD_WORDS: Final[dict[str, dict[str, str]]] = {
     "en": {"line1": "the full address", "house_number": "the house or flat number",
-           "landmark": "a nearby landmark", "pincode": "the 6-digit pincode"},
+           "landmark": "a nearby landmark", "pincode": "the 6-digit pincode", "city": "the city"},
     "hinglish": {"line1": "poora address", "house_number": "ghar ya flat number",
-                 "landmark": "paas ka landmark", "pincode": "6 digit ka pincode"},
+                 "landmark": "paas ka landmark", "pincode": "6 digit ka pincode", "city": "shehar ka naam"},
     "hi": {"line1": "पूरा पता", "house_number": "घर या फ्लैट नंबर",
-           "landmark": "पास का लैंडमार्क", "pincode": "6 अंकों का पिनकोड"},
+           "landmark": "पास का लैंडमार्क", "pincode": "6 अंकों का पिनकोड", "city": "शहर का नाम"},
     "ta": {"line1": "முழு முகவரி", "house_number": "வீடு அல்லது பிளாட் எண்",
-           "landmark": "அருகிலுள்ள அடையாளம்", "pincode": "6 இலக்க பின்கோடு"},
+           "landmark": "அருகிலுள்ள அடையாளம்", "pincode": "6 இலக்க பின்கோடு", "city": "நகரத்தின் பெயர்"},
 }  # fmt: skip
 
 # Every opening ends with how to stop. The keyword is the English word STOP in every language, so

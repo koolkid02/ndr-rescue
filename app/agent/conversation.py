@@ -49,6 +49,7 @@ class Conversation:
     needs: frozenset[str] = field(default_factory=lambda: frozenset(DEFAULT_NEEDS))
     bad_pincodes: int = 0
     addr_changes: int = 0
+    awaiting_city: bool = False  # we just asked for the city: a short plain reply is that city
 
     def context(self, today: date) -> Context:
         return Context(

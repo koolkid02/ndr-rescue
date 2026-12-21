@@ -109,7 +109,7 @@ def build_graph(rt: Runtime) -> Any:
         db.add_resolved_entities(rt.conn, state["message_id"], found)
         view = AddressView(False, (), "", False)
         if conv.addr_stage in address_actions.ADDRESS_STAGES or address_claim(f):
-            view = address_actions.merge_typed(rt, conv, res.address, f)  # PII stays in pii_addresses
+            view = address_actions.merge_typed(rt, conv, res.address, f, raw)  # PII stays in pii_addresses
         audit(conv, state, "resolve", "ok", {
             "date": by["date"].outcome, "opt_out": f.opt_out, "confirmation": f.confirmation,
             "address": {"given": view.details_given, "missing": list(view.missing),

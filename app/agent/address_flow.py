@@ -13,7 +13,7 @@ from typing import Literal
 
 from app.privacy.cues import has_house_number
 
-Need = Literal["line1", "house_number", "landmark", "pincode"]
+Need = Literal["line1", "house_number", "landmark", "pincode", "city"]
 PincodeProblem = Literal["", "invalid", "not_served", "unverified"]
 
 # What the courier wrote tells us what is missing. Anything else asks for the full address.
@@ -24,6 +24,12 @@ _REMARK_NEEDS: dict[str, frozenset[Need]] = {
 }
 DEFAULT_NEEDS: frozenset[Need] = frozenset({"line1", "pincode"})
 MAX_BAD_PINCODES = 2  # proposed by the team, not yet confirmed: the second bad pincode goes to the desk
+
+
+def city_needed(typed_pincode: str | None, file_pincode: str | None) -> bool:
+    """A new pincode whose first three digits differ from the one on file is probably another city, so
+    the city on file cannot be trusted and the customer is asked for it."""
+    return bool(typed_pincode and file_pincode and typed_pincode[:3] != file_pincode[:3])
 
 
 def needs_from_remark(remark: str) -> frozenset[Need]:
@@ -58,5 +64,7 @@ def assess(
         missing.append("landmark")
     if "pincode" in needs and not typed.get("pincode"):
         missing.append("pincode")
+    if "city" in needs and not typed.get("city"):
+        missing.append("city")
     ready = not missing and pincode_problem == ""
     return AddressView(details_given, tuple(missing), pincode_problem, ready)

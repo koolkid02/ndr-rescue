@@ -108,8 +108,12 @@ the desk with the tool's name as the reason (tool_not_built:payment_mode), so ev
 - **No second address change (decided).** One automatic address update per case; any further change goes
   to the desk, the same rule as bookings. It stops a customer ping-ponging between two addresses, each
   of which is a TMS write the courier's route may already be planned around.
-- **Open:** when the pincode differs from the one on file, the city on file may no longer match (the live
-  run paired a Bengaluru pincode with Mumbai). Proposal: ask for the city whenever the pincode changes.
+- **City rule (decided).** If the first three digits of the new pincode differ from the pincode on file,
+  the city on file cannot be trusted, so the customer is asked for the city (a live run had paired a
+  Bengaluru pincode with Mumbai). A short plain reply is taken as the city and shown for confirmation.
+- **Corrections and the write (decided).** Corrections before the customer's "yes" are unlimited: each
+  replaces the last and nothing is written. The "yes" writes once. Any change after that goes to the
+  desk. Typed text must work without a location pin (D14).
 - **No address ever lands in a non-PII place:** agent messages keep the `{address}` placeholder in the
   trail and the real text only in the PII table; the write row holds an address id; the pincode is
   redacted from request logs (a test caught that leak).
