@@ -17,6 +17,7 @@ from app.agent.graph import Runtime, TurnState, build_graph, compose, handoff, p
 from app.agent.resolve.intent import detect_opt_out
 from app.config import Settings
 from app.db import conversations as db
+from app.llm.intent import IntentClassifier
 from app.messages.templates import render
 from app.privacy.scripts import Lang
 from app.tms.address_writes import AddressWriter
@@ -24,6 +25,7 @@ from app.tms.client import HttpTmsClient
 from app.tms.errors import TmsError, TmsNotFound
 from app.tms.models import Transport
 from app.tms.ratelimit import RateLimiter
+from app.tms.rto_writes import RtoWriter
 from app.tms.writes import OptOutWriter, RescheduleWriter
 
 log = logging.getLogger("ndr.service")
@@ -32,6 +34,7 @@ _OPENINGS = {
     "CUSTOMER_NOT_REACHABLE": "open_reach",
     "FUTURE_DELIVERY_REQUESTED": "open_future",
     "ADDRESS_ISSUE": "open_address",
+    "CUSTOMER_REFUSED": "open_refused",
 }
 _KNOWN_LANGS = ("en", "hinglish", "hi", "ta", "te", "kn")
 
@@ -53,12 +56,13 @@ class ConversationService:
         transport_factory: Callable[[], Transport],
         clock: Callable[[], datetime] = lambda: datetime.now(UTC),
         sleep: Callable[[float], None] = time.sleep,
+        classifier: IntentClassifier | None = None,
     ) -> None:
         self._settings, self._transport_factory, self._sleep = settings, transport_factory, sleep
         self._pkey = settings.phone_hash_key or secrets.token_hex(16)
         self._lock = threading.RLock()
         self._limiters: dict[str, RateLimiter] = {}  # per TMS key, in memory only
-        self._rt = Runtime(conn, clock, settings.raw_retention_days)
+        self._rt = Runtime(conn, clock, settings.raw_retention_days, classifier=classifier)
         self._graph = build_graph(self._rt)
         self._by_ndr: dict[str, str] = {}
 
@@ -82,6 +86,7 @@ class ConversationService:
                 known.writer = RescheduleWriter(client, conn, now=self._rt.clock)
                 known.optout = OptOutWriter(client, conn)
                 known.addr_writer = AddressWriter(client, conn, now=self._rt.clock)
+                known.rto_writer = RtoWriter(client, conn)
                 return case_id, self._opening(known) if known.stage == "asking" else []
 
             lang: Lang | None = ndr.preferred_language if ndr.preferred_language in _KNOWN_LANGS else None  # type: ignore[assignment]
@@ -92,8 +97,9 @@ class ConversationService:
                 writer=RescheduleWriter(client, conn, now=self._rt.clock),
                 optout=OptOutWriter(client, conn), language=lang, amount=ndr.cod_amount or 0,
                 addr_writer=AddressWriter(client, conn, now=self._rt.clock),
+                rto_writer=RtoWriter(client, conn),
             )  # fmt: skip
-            if ndr.reason_code == "ADDRESS_ISSUE":  # confirm the address on file before anything is booked
+            if ndr.reason_code == "ADDRESS_ISSUE":  # confirm the address on file before booking
                 conv.address_ok, conv.addr_stage = False, "confirm_file"
                 conv.needs = needs_from_remark(ndr.courier_remark)
             else:
@@ -161,3 +167,4 @@ class ConversationService:
                 conv.writer.recover()
                 conv.optout.recover()
                 conv.addr_writer.recover()
+                conv.rto_writer.recover()

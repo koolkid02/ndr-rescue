@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import os
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 
 @dataclass(frozen=True)
@@ -16,6 +16,14 @@ class Settings:
     db_path: str = ":memory:"
     raw_retention_days: int = 30  # to agree with Dellivery
     recover_interval_seconds: float = 60.0  # how often unsettled TMS writes are retried; 0 turns it off
+    # the intent classifier: provider "none" (rules only) or "gemini"
+    llm_provider: str = "none"
+    llm_model: str = "gemini-3.5-flash-lite"
+    gemini_api_key: str = field(default="", repr=False)  # from the environment only; never logged or shown
+    llm_timeout_seconds: float = 1.5
+    llm_min_confidence: float = 0.6
+    llm_price_in_paise_per_m: float = 0.0  # price per million tokens in paise; free tier = 0
+    llm_price_out_paise_per_m: float = 0.0
 
     @classmethod
     def from_env(cls) -> Settings:
@@ -27,4 +35,11 @@ class Settings:
             db_path=e.get("DB_PATH", ":memory:"),
             raw_retention_days=int(e.get("RAW_TEXT_RETENTION_DAYS", "30")),
             recover_interval_seconds=float(e.get("RECOVER_INTERVAL_SECONDS", "60")),
+            llm_provider=e.get("LLM_PROVIDER", "none").lower(),
+            llm_model=e.get("LLM_MODEL", cls.llm_model),
+            gemini_api_key=e.get("GEMINI_API_KEY", ""),
+            llm_timeout_seconds=float(e.get("LLM_TIMEOUT_SECONDS", "1.5")),
+            llm_min_confidence=float(e.get("LLM_MIN_CONFIDENCE", "0.6")),
+            llm_price_in_paise_per_m=float(e.get("LLM_PRICE_IN_PAISE_PER_M", "0")),
+            llm_price_out_paise_per_m=float(e.get("LLM_PRICE_OUT_PAISE_PER_M", "0")),
         )

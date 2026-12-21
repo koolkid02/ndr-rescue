@@ -159,7 +159,7 @@ class TestIntentBeatsReason:
 
     def test_claims_for_tools_not_built_yet_go_to_the_desk_and_name_the_tool(self) -> None:
         assert decide_text("ok", reason="COD_NOT_READY").why == "tool_not_built:payment_mode"
-        assert decide_text("ok", reason="CUSTOMER_REFUSED").why == "tool_not_built:rto"
+        assert decide_text("ok", reason="CUSTOMER_REFUSED").kind == "offer_options"  # the RTO tool exists now
 
     def test_an_address_claim_enters_the_address_flow_not_the_desk(self) -> None:
         a = decide_text("Flat 12, Gandhi Nagar, pincode 560038", view=AddressView(True, (), "", True))
@@ -169,7 +169,7 @@ class TestIntentBeatsReason:
         assert decide_text("ok", reason="ADDRESS_ISSUE").kind == "confirm_address"
 
     def test_the_registry_says_exactly_which_tools_exist(self) -> None:
-        assert BUILT == {Tool.OPT_OUT, Tool.RESCHEDULE, Tool.ADDRESS_UPDATE}
+        assert BUILT == {Tool.OPT_OUT, Tool.RESCHEDULE, Tool.ADDRESS_UPDATE, Tool.RTO}
 
 
 class TestClaimsWeCannotRecogniseYet:

@@ -1,0 +1,50 @@
+"""The intent classifier interface. A model reads one cleared message and names what the customer wants.
+
+It never acts: the answer is one value from a closed list, validated by code, and code does the rest.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import Literal, Protocol
+
+from app.privacy.safe_text import SafeText
+
+Intent = Literal[
+    "opt_out", "reschedule", "address", "payment", "refusal", "never_ordered",
+    "abuse", "off_topic", "confirm_yes", "confirm_no", "other",
+]  # fmt: skip
+INTENTS: tuple[str, ...] = (
+    "opt_out", "reschedule", "address", "payment", "refusal", "never_ordered",
+    "abuse", "off_topic", "confirm_yes", "confirm_no", "other",
+)  # fmt: skip
+Status = Literal["ok", "timeout", "error", "invalid", "low_confidence", "circuit_open", "skipped"]
+
+
+@dataclass(frozen=True)
+class IntentRequest:
+    """Only allowed things: cleared text, the language, the stage and the NDR reason. No names, phones,
+    addresses or courier remark; and no request at all in an address case (see app.privacy.model_gate)."""
+
+    text: SafeText
+    language: str
+    stage: str
+    reason_code: str
+
+
+@dataclass(frozen=True)
+class IntentResult:
+    """What came back and what it cost. It never carries the customer's text."""
+
+    intent: str | None  # None unless status is "ok"
+    confidence: float = 0.0
+    status: Status = "ok"
+    latency_ms: int = 0
+    input_tokens: int = 0
+    output_tokens: int = 0
+    cost_paise: float = 0.0
+    model: str = ""
+
+
+class IntentClassifier(Protocol):
+    def classify(self, req: IntentRequest) -> IntentResult: ...

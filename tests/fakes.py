@@ -21,3 +21,23 @@ class FakePincodeChecker:
         if self.down:
             return PincodeStatus.UNKNOWN
         return PincodeStatus.SERVICEABLE if pincode in self.serviceable else PincodeStatus.NOT_SERVICEABLE
+
+
+class FakeClassifier:
+    """Answers from a script keyed by words in the message, and records what it was shown."""
+
+    def __init__(
+        self, answers: dict[str, str] | None = None, *, status: str = "ok", confidence: float = 0.9
+    ) -> None:
+        self.answers, self.status, self.confidence = answers or {}, status, confidence
+        self.seen: list[object] = []
+
+    def classify(self, req):  # type: ignore[no-untyped-def]
+        from app.llm.intent import IntentResult
+
+        self.seen.append(req)
+        text = str(req.text).lower()
+        intent = next((v for k, v in self.answers.items() if k in text), "other")
+        if self.status != "ok":
+            return IntentResult(None, status=self.status, model="fake")  # type: ignore[arg-type]
+        return IntentResult(intent, self.confidence, "ok", 12, 80, 5, 0.0, "fake")

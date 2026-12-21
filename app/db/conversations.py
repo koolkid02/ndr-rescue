@@ -311,3 +311,15 @@ def clear_typed_pincode(conn: sqlite3.Connection, awb: str) -> None:
         (awb,),
     )
     conn.commit()
+
+
+def add_llm_call(
+    conn: sqlite3.Connection, case_id: str, trace_id: str, node: str, res: Any, now: datetime
+) -> None:
+    """One row per model call: tokens, cost in paise, latency, status. Never the text."""
+    conn.execute(
+        "INSERT INTO llm_calls VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        (str(uuid.uuid4()), case_id, trace_id, node, res.model or "none", res.input_tokens, res.output_tokens,
+         res.cost_paise, res.latency_ms, res.status, _iso(now)),
+    )  # fmt: skip
+    conn.commit()

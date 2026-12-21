@@ -39,7 +39,8 @@ def _into(env: Env, state: str) -> str:
         env.say(cid, "kal shaam")
         env.say(cid, "haan")
     elif state == "handoff":
-        env.say(cid, "ok")  # a case with no tool yet (CUSTOMER_REFUSED): the desk
+        env.say(cid, "ok")  # a case with no tool yet (COD_NOT_READY): the desk
+        assert env.app.state.conn.execute("SELECT COUNT(*) FROM handoffs").fetchone() == (1,)  # really there
     elif state == "writing":
         env.say(cid, "kal shaam")
         env.fake.inject("reattempt", *["timeout"] * 5)
@@ -50,7 +51,7 @@ def _into(env: Env, state: str) -> str:
 
 @pytest.mark.parametrize("state", ["asking", "confirming", "booked", "handoff", "writing"])
 def test_stop_calls_opt_out_from_every_state(state: str) -> None:
-    env = Env(lang="en", reason="CUSTOMER_REFUSED" if state == "handoff" else "CUSTOMER_NOT_REACHABLE")
+    env = Env(lang="en", reason="COD_NOT_READY" if state == "handoff" else "CUSTOMER_NOT_REACHABLE")
     cid = _into(env, state)
     reply = env.say(cid, "STOP")
     assert len(reply) == 1 and reply[0] in ACKS  # one polite acknowledgement, in the customer's language
@@ -210,13 +211,16 @@ def test_a_bare_ok_follows_the_reason_to_its_default_tool() -> None:
     assert (
         "address is confirmed" in env.say(cid, "ok")[0]
     )  # the opening asked "is this your address?": ok = yes
-    for reason, expected in (("COD_NOT_READY", "payment_mode"), ("CUSTOMER_REFUSED", "rto")):
-        e = Env(lang="en", reason=reason)
-        c = e.start()["conversation_id"]
-        e.say(c, "ok")
-        assert [r[0] for r in e.app.state.conn.execute("SELECT reason FROM handoffs")] == [
-            f"tool_not_built:{expected}"
-        ]
+    e = Env(lang="en", reason="COD_NOT_READY")
+    c = e.start()["conversation_id"]
+    e.say(c, "ok")
+    assert [r[0] for r in e.app.state.conn.execute("SELECT reason FROM handoffs")] == [
+        "tool_not_built:payment_mode"
+    ]
+    r = Env(
+        lang="en", reason="CUSTOMER_REFUSED"
+    )  # the refusal tool exists: it asks why and offers the options
+    assert "deliver again on another day, or arrange a return" in r.say(r.start()["conversation_id"], "ok")[0]
 
 
 def test_the_routing_decision_is_in_the_audit_trail_without_the_customers_words() -> None:

@@ -91,6 +91,30 @@ T: Final[dict[str, dict[str, str]]] = {
         "hi": "हो गया, आपका पता अपडेट हो गया है।",
         "ta": "முடிந்தது, உங்கள் முகவரி புதுப்பிக்கப்பட்டது.",
     },
+    "open_refused": {
+        "en": "Hi! This is {brand}'s delivery team. Your {item} (amount due ₹{amount}) could not be delivered because it was refused at the door. Could you tell us why? We can deliver again on another day, or arrange a return.",
+        "hinglish": "Namaste! Main {brand} ki delivery team se hoon. Aapka {item} (baaki rakam ₹{amount}) deliver nahi ho paya kyunki darwaze par mana kar diya gaya. Kya aap bata sakte hain kyun? Hum kisi aur din dobara deliver kar sakte hain, ya return arrange kar sakte hain.",
+        "hi": "नमस्ते! मैं {brand} की डिलीवरी टीम से बोल रहा हूँ। आपका {item} (बकाया राशि ₹{amount}) डिलीवर नहीं हो सका क्योंकि दरवाज़े पर मना कर दिया गया। क्या आप बता सकते हैं क्यों? हम किसी और दिन दोबारा डिलीवर कर सकते हैं, या रिटर्न की व्यवस्था कर सकते हैं।",
+        "ta": "வணக்கம்! நான் {brand} டெலிவரி குழுவிலிருந்து பேசுகிறேன். உங்கள் {item} (செலுத்த வேண்டிய தொகை ₹{amount}) வாசலில் மறுக்கப்பட்டதால் டெலிவரி செய்ய முடியவில்லை. ஏன் என்று சொல்ல முடியுமா? வேறொரு நாளில் மீண்டும் டெலிவரி செய்யலாம், அல்லது திரும்பப் பெற ஏற்பாடு செய்யலாம்.",
+    },
+    "offer_options": {
+        "en": "Would you like us to deliver again on another day, or arrange a return? Tell me a day and time slot, or say return.",
+        "hinglish": "Kya hum kisi aur din dobara deliver karein, ya return arrange karein? Din aur slot bataiye, ya return likhiye.",
+        "hi": "क्या हम किसी और दिन दोबारा डिलीवर करें, या रिटर्न की व्यवस्था करें? दिन और समय बताइए, या रिटर्न लिखिए।",
+        "ta": "வேறொரு நாளில் மீண்டும் டெலிவரி செய்யவா, அல்லது திரும்பப் பெற ஏற்பாடு செய்யவா? நாள், நேரம் சொல்லுங்கள், அல்லது ரிட்டர்ன் என்று சொல்லுங்கள்.",
+    },
+    "propose_rto": {
+        "en": "I can arrange for this order to go back to the seller. Reply YES to confirm, or tell me a day and time slot to deliver again.",
+        "hinglish": "Main yeh order seller ko wapas bhejne ka arrangement kar sakta hoon. Confirm karne ke liye YES likhiye, ya dobara delivery ke liye din aur slot bataiye.",
+        "hi": "मैं यह ऑर्डर विक्रेता को वापस भेजने की व्यवस्था कर सकता हूँ। पक्का करने के लिए YES लिखिए, या दोबारा डिलीवरी के लिए दिन और समय बताइए।",
+        "ta": "இந்த ஆர்டரை விற்பனையாளருக்குத் திருப்பி அனுப்ப ஏற்பாடு செய்யலாம். உறுதிப்படுத்த YES என்று அனுப்புங்கள், அல்லது மீண்டும் டெலிவரிக்கு நாள், நேரம் சொல்லுங்கள்.",
+    },
+    "rto_done": {
+        "en": "Done. This order will go back to the seller. Thank you.",
+        "hinglish": "Ho gaya. Yeh order seller ko wapas jayega. Dhanyavaad.",
+        "hi": "हो गया। यह ऑर्डर विक्रेता को वापस जाएगा। धन्यवाद।",
+        "ta": "முடிந்தது. இந்த ஆர்டர் விற்பனையாளருக்குத் திருப்பி அனுப்பப்படும். நன்றி.",
+    },
     "ask_when": {
         "en": "Which day and time slot would you like? We can deliver from today up to 3 days ahead (not on Sundays), in the morning, afternoon or evening.",
         "hinglish": "Kaunsa din aur slot chahiye? Hum aaj se 3 din tak (Sunday chhodkar) subah, dopahar ya shaam ko deliver kar sakte hain.",

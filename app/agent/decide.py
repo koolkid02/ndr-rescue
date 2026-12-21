@@ -19,6 +19,7 @@ Kind = Literal[
     "invalid_date", "clarify", "ack_booked", "checking", "no_reply",
     "confirm_address", "address_as_is", "ask_address", "bad_pincode", "pincode_not_served",
     "confirm_new_address", "address_write", "address_settle",
+    "offer_options", "propose_rto", "rto_write", "soft_stop",
 ]  # fmt: skip
 
 MAX_UNCLEAR = 2
@@ -34,7 +35,7 @@ class Booked:
 @dataclass(frozen=True)
 class Context:
     reason_code: str
-    stage: Literal["asking", "confirming", "writing", "booked", "handoff", "opted_out"]
+    stage: Literal["asking", "confirming", "writing", "booked", "handoff", "opted_out", "rto_done"]
     today: date
     proposal: Booked | None = None
     partial_day: date | None = None
@@ -46,6 +47,7 @@ class Context:
     address_ok: bool = True
     bad_pincodes: int = 0
     addr_changes: int = 0
+    rto_stage: str = "none"
 
 
 @dataclass(frozen=True)
@@ -57,7 +59,13 @@ class Action:
 
 
 def decide(
-    ctx: Context, f: SafeFields, date_reason: str, *, blocked: bool = False, view: AddressView | None = None
+    ctx: Context,
+    f: SafeFields,
+    date_reason: str,
+    *,
+    blocked: bool = False,
+    view: AddressView | None = None,
+    claim: str | None = None,
 ) -> Action:
     """One customer message in, one action out. STOP is checked first, in every stage and for every
     NDR reason, before anything else can intercept the message."""
@@ -75,6 +83,19 @@ def decide(
         return Action("checking", why="write_unsettled")  # never say "done" until the TMS shows it
 
     view = view or AddressView(False, (), "", False)
+    if ctx.stage == "rto_done":
+        return Action("handoff", why="after_rto")  # the return is booked: nothing further is automatic
+    if ctx.rto_stage == "writing":
+        return Action("rto_write", why="resume")
+    if ctx.rto_stage == "confirm":  # we asked "shall I arrange the return?"
+        says_when = not isinstance(f.date, str) or f.slot != "unknown"
+        if not says_when and f.confirmation == "yes":
+            return Action("rto_write", why="confirmed")
+        if not says_when and f.confirmation == "no":
+            return Action("offer_options", why="declined_rto")
+        if not says_when:
+            return _unclear(ctx, "propose_rto")
+        # they named a new day instead: carry on as a reschedule below
     if ctx.addr_stage == "writing":
         return Action("address_settle", why="write_unsettled")
     if ctx.addr_stage == "confirm_file":  # we showed the address on file and asked if it is right
@@ -96,8 +117,14 @@ def decide(
             return Action("ask_address", why="declined_new_address")
         return _unclear(ctx, "confirm_new_address")
 
+    if claim == "opt_out":  # only ever raised by the model: it may escalate to a person, never decide STOP
+        return Action("soft_stop", why="llm_suspects_opt_out")
+    if claim == "abuse":
+        return Action("handoff", why="abuse")  # end politely, a person follows up, no TMS write
     partial = ctx.partial_day is not None or ctx.partial_slot is not None
-    r = route(f, reason_code=ctx.reason_code, stage=ctx.stage, date_reason=date_reason, partial=partial)
+    r = route(
+        f, reason_code=ctx.reason_code, stage=ctx.stage, date_reason=date_reason, partial=partial, claim=claim
+    )
     tool = r.tool
     if tool is Tool.ADDRESS_UPDATE:
         if view.details_given:
@@ -109,6 +136,14 @@ def decide(
         tool = Tool.RESCHEDULE  # the address is settled: carry on with the booking
     if tool is Tool.RESCHEDULE and ctx.reason_code == "ADDRESS_ISSUE" and not ctx.address_ok:
         return Action("confirm_address", why="address_first")  # confirm the address before booking
+    if tool is Tool.RTO:
+        if ctx.booked is not None:
+            return Action("handoff", why="rto_after_booking")  # a slot is booked: the desk untangles it
+        if claim in ("refusal", "never_ordered"):
+            return Action("propose_rto", why=claim)
+        return _unclear(ctx, "offer_options")  # a refused case with no claim yet: ask why, offer the options
+    if claim == "off_topic":
+        return _unclear(ctx, "clarify")  # steer back to the question
     if tool not in BUILT:
         return Action("handoff", why=f"tool_not_built:{tool}")  # named, so the gap is countable
     if tool is not Tool.RESCHEDULE:

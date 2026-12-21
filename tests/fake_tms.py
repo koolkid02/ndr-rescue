@@ -90,6 +90,9 @@ class FakeTms:
     def opt_outs(self, awb: str) -> int:
         return sum(1 for e in self.shipments[awb]["timeline"] if e["event"] == "CUSTOMER_OPTED_OUT")
 
+    def rtos(self, awb: str) -> int:
+        return sum(1 for e in self.shipments[awb]["timeline"] if e["event"] == "RTO_CONFIRMED")
+
     def address_updates(self, awb: str) -> int:
         return sum(1 for e in self.shipments[awb]["timeline"] if e["event"] == "ADDRESS_UPDATED")
 
@@ -119,6 +122,7 @@ class FakeTms:
             "reattempt" if req.method == "POST" and parts[-1] == "reattempt"
             else "optout" if req.method == "POST" and parts[-1] == "opt-out"
             else "address" if req.method == "POST" and parts[-1] == "address"
+            else "rto" if req.method == "POST" and parts[-1] == "rto"
             else "shipment" if parts[:2] == ["v1", "shipments"]
             else "pincode" if parts[:2] == ["v1", "pincodes"]
             else "ndr"
@@ -167,7 +171,31 @@ class FakeTms:
             return self._opt_out(awb, req)
         if route == "address":
             return self._address(awb, req)
+        if route == "rto":
+            return self._rto(awb, req)
         return self._reattempt(awb, req)
+
+    def _rto(self, awb: str, req: Request) -> Response:
+        key = req.headers.get("Idempotency-Key")
+        if key and key in self._idem:
+            return Response(200, {}, self._idem[key])
+        ship = self.shipments[awb]
+        self._n += 1
+        ship["status"] = "RTO_CONFIRMED"
+        ship["timeline"].append(
+            {"at": f"t{self._n}", "event": "RTO_CONFIRMED", "detail": (req.json or {}).get("reason", "")}
+        )
+        answer = {
+            "awb": awb,
+            "status": ship["status"],
+            "next_attempt": ship["next_attempt"],
+            "opted_out": ship["opted_out"],
+        }
+        if key:
+            self._idem[key] = answer
+        if self.after_apply:
+            self.after_apply(awb)
+        return Response(200, {}, answer)
 
     def _address(self, awb: str, req: Request) -> Response:
         body = req.json or {}

@@ -22,6 +22,7 @@ class Env:
         reason: str = "CUSTOMER_NOT_REACHABLE",
         enabled: bool = True,
         recover_every: float = 0,
+        classifier: object = None,
     ):
         self.clock = FakeClock()
         self.fake = FakeTms(today=MON, clock=self.clock, api_key=KEY)
@@ -37,6 +38,7 @@ class Env:
             transport_factory=lambda: self.fake,
             clock=lambda: ist_morning(self.today[0]),
             sleep=self.clock.sleep,
+            classifier=classifier,  # type: ignore[arg-type]
         )
         self.http = TestClient(self.app)
 

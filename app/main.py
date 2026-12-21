@@ -13,9 +13,30 @@ from app.agent.service import ConversationService
 from app.chat import eval_hooks
 from app.config import Settings
 from app.db.migrate import apply_migrations, connect
+from app.llm.gemini import GeminiClassifier
+from app.llm.guarded import GuardedClassifier
+from app.llm.intent import IntentClassifier
 from app.recovery import RecoveryLoop
 from app.tms.models import Transport
 from app.tms.transport import UrllibTransport
+
+
+def build_classifier(settings: Settings) -> IntentClassifier | None:
+    """The configured classifier, or None (rules only). A missing key is a startup error, not a silent skip."""  # noqa: E501
+    if settings.llm_provider == "none":
+        return None
+    if settings.llm_provider != "gemini":
+        raise ValueError(f"unknown LLM_PROVIDER {settings.llm_provider!r}")
+    if not settings.gemini_api_key:
+        raise ValueError("LLM_PROVIDER=gemini needs GEMINI_API_KEY in the environment")
+    inner = GeminiClassifier(
+        settings.gemini_api_key,
+        settings.llm_model,
+        timeout=settings.llm_timeout_seconds,
+        price_in_paise_per_m=settings.llm_price_in_paise_per_m,
+        price_out_paise_per_m=settings.llm_price_out_paise_per_m,
+    )
+    return GuardedClassifier(inner, min_confidence=settings.llm_min_confidence)
 
 
 def create_app(
@@ -24,6 +45,7 @@ def create_app(
     transport_factory: Callable[[], Transport] | None = None,
     clock: Callable[[], datetime] = lambda: datetime.now(UTC),
     sleep: Callable[[float], None] = time.sleep,
+    classifier: IntentClassifier | None = None,
 ) -> FastAPI:
     settings = settings or Settings.from_env()
     conn = connect(settings.db_path, shared=True)
@@ -34,6 +56,7 @@ def create_app(
         transport_factory=transport_factory or (lambda: UrllibTransport(settings.tms_base_url)),
         clock=clock,
         sleep=sleep,
+        classifier=classifier or build_classifier(settings),
     )
 
     @asynccontextmanager

@@ -149,3 +149,22 @@ the real channel, but it does not remove the typed path:
 - Whether Twilio delivers WhatsApp location messages with latitude and longitude on this account has not
   been checked (send a pin to the sandbox number and read the payload).
 The pin cuts bad pincodes and typing, so the loop guard rarely fires; it does not replace the guard.
+
+## D15. Refusal and RTO (built) and the LLM intent layer (built, live run pending)
+- **Refusal and RTO.** A refused case opens by asking why and offering a new day or a return. A customer
+  who says they never ordered it, or do not want it, is offered the return and only a "yes" marks it RTO
+  (written once, idempotent, read back as RTO_CONFIRMED). Naming a new day instead cancels the return.
+  The sandbox does not guard against contradictions (an RTO leaves a booked slot in place, a re-attempt
+  after an RTO is accepted), so the code does: an RTO after a booking, and anything after an RTO, go to
+  the desk. The reason sent to the TMS is a fixed code, never the customer's words.
+- **LLM intent layer** (docs/llm-intent-plan.md). A provider behind an interface (LLM_PROVIDER=gemini,
+  LLM_MODEL=gemini-3.5-flash-lite per Google's model page; confirm with the first live call), a 1.5 s
+  timeout, a confidence floor, a circuit breaker and a fallback to the rules on any failure. It only runs
+  when the rules found nothing, the text is cleared, the case is not ADDRESS_ISSUE and no address was
+  seen. It can name refusal, never-ordered, payment, abuse and off-topic; it can only ESCALATE a possible
+  STOP to the desk (no more automatic messages), never decide STOP and never override a rules STOP. Every
+  call writes tokens, cost in paise, latency and status to llm_calls, never the text.
+- **Free-tier caveat:** Google's terms say free-tier content is used to improve its products and may be
+  human-reviewed. Only masked text reaches it, but for real customers a paid key (same code) is advised.
+- Rules-only baseline on the samples (first message, 279 conversations): 65.9% overall; en 67.4, hinglish
+  69.0, hi 55.9, ta 70.2; about 12 ms; no cost. The with-model run needs the key and is run by the owner.

@@ -21,11 +21,13 @@ from app.agent.conversation import Conversation
 from app.agent.decide import Action, Booked, decide
 from app.agent.resolve.dates import today_ist
 from app.agent.resolve.resolver import SafeFields, resolve
-from app.agent.routing import address_claim
+from app.agent.routing import address_claim, route
 from app.agent.rules import RuleViolation
 from app.db import conversations as db
+from app.llm.intent import IntentClassifier, IntentRequest
 from app.messages.templates import fmt_date, render
 from app.privacy.masker import mask_turn
+from app.privacy.model_gate import Purpose, address_detected, customer_text_for_model
 from app.privacy.safe_text import GuardBlocked, SafeText
 
 log = logging.getLogger("ndr.agent")
@@ -41,6 +43,8 @@ class TurnState(TypedDict, total=False):
     block_reason: str | None
     fields: SafeFields
     view: AddressView
+    address_seen: bool
+    claim: str | None
     date_reason: str
     action: Action
     reply_keys: list[tuple[str, dict[str, str]]]
@@ -53,6 +57,7 @@ class Runtime:
     clock: Callable[[], datetime]
     retention_days: int
     conversations: dict[str, Conversation] = field(default_factory=dict)
+    classifier: IntentClassifier | None = None
 
     def today(self) -> date:
         return today_ist(self.clock())
@@ -88,7 +93,12 @@ def build_graph(rt: Runtime) -> Any:
         })  # fmt: skip
         if msg.language != "unknown":
             conv.language = msg.language  # mirror the customer from here on
-        return {"blocked": False, "language": msg.language, "masked_text": msg.text}
+        return {
+            "blocked": False,
+            "language": msg.language,
+            "masked_text": msg.text,
+            "address_seen": address_detected(res.decisions),
+        }
 
     # ------------------------------------------------------------------ resolve
     def resolve_node(state: TurnState) -> dict[str, Any]:
@@ -117,6 +127,48 @@ def build_graph(rt: Runtime) -> Any:
         })  # fmt: skip
         return {"fields": f, "date_reason": by["date"].outcome, "view": view}
 
+    # ------------------------------------------------------------------ classify
+    def classify(state: TurnState) -> dict[str, Any]:
+        """Ask the model what the customer wants, but only where the rules found nothing to act on, the
+        text is cleared, and no address is involved. Anything else leaves the deterministic path alone."""
+        conv = conv_of(state)
+        no_claim: dict[str, Any] = {"claim": None}
+        f = state["fields"]
+        if rt.classifier is None or state.get("blocked") or f.opt_out != "none":
+            return no_claim
+        partial = conv.partial_day is not None or conv.partial_slot is not None
+        decided = route(
+            f,
+            reason_code=conv.reason_code,
+            stage=conv.stage,
+            date_reason=state["date_reason"],
+            partial=partial,
+        )
+        in_flow = (
+            conv.addr_stage in address_actions.ADDRESS_STAGES
+            or conv.rto_stage != "none"
+            or conv.stage in ("confirming", "writing")
+        )
+        if decided.claim != "none" or in_flow or f.confirmation != "unknown":
+            return no_claim  # the rules already know what this message is
+        masked = state.get("masked_text")
+        if masked is None:
+            return no_claim
+        text = customer_text_for_model(
+            Purpose.GENERAL,
+            masked,
+            reason_code=conv.reason_code,
+            address_detected=state.get("address_seen", True),  # unknown counts as "an address was seen"
+        )
+        if text is None:
+            return no_claim  # an address case, or an address in the message: the model sees nothing
+        res = rt.classifier.classify(
+            IntentRequest(text, state.get("language", "unknown"), conv.stage, conv.reason_code)
+        )
+        db.add_llm_call(rt.conn, conv.case_id, state["trace_id"], "classify", res, rt.clock())
+        audit(conv, state, "classify", res.status, {"intent": res.intent, "confidence": res.confidence})
+        return {"claim": res.intent}
+
     # ------------------------------------------------------------------ decide
     def decide_node(state: TurnState) -> dict[str, Any]:
         conv = conv_of(state)
@@ -128,6 +180,7 @@ def build_graph(rt: Runtime) -> Any:
             state["date_reason"],
             blocked=state.get("blocked", False),
             view=state.get("view"),
+            claim=state.get("claim"),
         )
         audit(conv, state, "decide", action.kind, {"why": action.why})
         return {"action": action}
@@ -179,8 +232,23 @@ def build_graph(rt: Runtime) -> Any:
                 keys += address_actions.run(
                     rt, conv, a, state["fields"], state["view"], state["trace_id"], handoff
                 )
+            case (
+                "soft_stop"
+            ):  # the model thinks they want to stop: no more automatic messages; the desk decides
+                handoff(rt, conv, a.why)
+            case "offer_options":
+                conv.rto_stage = "none"
+                keys.append(("offer_options", {}))
+            case "propose_rto":
+                conv.rto_stage = "confirm"
+                conv.rto_reason = "customer_never_ordered" if a.why == "never_ordered" else "customer_refused"
+                keys.append(("propose_rto", {}))
+            case "rto_write":
+                keys += _rto_write(rt, conv)
             case "no_reply":
                 pass
+        if a.kind in ("propose", "ask_slot", "ask_day", "write") and conv.rto_stage == "confirm":
+            conv.rto_stage = "none"  # they chose another day over the return
         return {"reply_keys": keys}
 
     # ------------------------------------------------------------------ reply
@@ -197,12 +265,13 @@ def build_graph(rt: Runtime) -> Any:
         return {"replies": texts}
 
     g = StateGraph(TurnState)
-    for name, fn in (("guard", guard), ("resolve", resolve_node), ("decide", decide_node),
+    for name, fn in (("guard", guard), ("resolve", resolve_node), ("classify", classify), ("decide", decide_node),  # noqa: E501
                      ("act", act), ("reply", reply)):  # fmt: skip
         g.add_node(name, fn)
     g.add_edge(START, "guard")
     g.add_edge("guard", "resolve")
-    g.add_edge("resolve", "decide")
+    g.add_edge("resolve", "classify")
+    g.add_edge("classify", "decide")
     g.add_edge("decide", "act")
     g.add_edge("act", "reply")
     g.add_edge("reply", END)
@@ -270,6 +339,20 @@ def perform_opt_out(
         now,
     )  # fmt: skip
     return [("stop_ack", {})]
+
+
+def _rto_write(rt: Runtime, conv: Conversation) -> list[tuple[str, dict[str, str]]]:
+    conv.rto_stage = "writing"
+    out = conv.rto_writer.mark(conv.case_id, conv.ndr_id, conv.awb, conv.rto_reason)
+    if out.status == "succeeded":
+        conv.rto_stage, conv.stage, conv.proposal = "none", "rto_done", None
+        db.set_case(rt.conn, conv.case_id, "resolved", outcome="rto", resolved_at=rt.clock())
+        return [("rto_done", {})]
+    if out.status == "handoff" or out.status == "failed":
+        conv.rto_stage = "none"
+        handoff(rt, conv, out.reason if out.status == "handoff" else f"tms_{out.reason}")
+        return [("handoff_change" if out.status == "handoff" else "handoff", {})]
+    return [("checking", {})]  # unknown: stays "writing" and is settled on the next message
 
 
 def _settle(rt: Runtime, conv: Conversation) -> None:

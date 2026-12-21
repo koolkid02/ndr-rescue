@@ -16,3 +16,6 @@ tests/data_provided/
 docs/client_brief.md
 docs/kickoff_transcript.md
 docs/README.md
+
+# evaluation output (aggregates derived from pilot data)
+evals/results/

@@ -51,6 +51,7 @@ class TmsClient(Protocol):
     ) -> WriteResult: ...
     def check(self, pincode: str) -> PincodeStatus: ...
     def opt_out(self, awb: str, *, idempotency_key: str) -> bool: ...
+    def mark_rto(self, awb: str, *, reason: str, idempotency_key: str) -> None: ...
     def update_address(
         self,
         awb: str,
@@ -164,6 +165,10 @@ class HttpTmsClient:
         """Raises TmsRejected for BAD_PINCODE, NOT_SERVICEABLE or BAD_ADDRESS. The caller verifies."""
         body = {"line1": line1, "landmark": landmark, "city": city, "pincode": pincode}
         self._call("POST", f"/v1/shipments/{awb}/address", body, key=idempotency_key, write=True)
+
+    def mark_rto(self, awb: str, *, reason: str, idempotency_key: str) -> None:
+        """Return-to-origin. The sandbox accepts any reason and flips the shipment to RTO_CONFIRMED."""
+        self._call("POST", f"/v1/shipments/{awb}/rto", {"reason": reason}, key=idempotency_key, write=True)
 
     def opt_out(self, awb: str, *, idempotency_key: str) -> bool:
         """True if the TMS now shows the customer as opted out."""

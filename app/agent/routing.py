@@ -23,7 +23,7 @@ class Tool(StrEnum):
     DESK = "desk"
 
 
-BUILT = frozenset({Tool.OPT_OUT, Tool.RESCHEDULE, Tool.ADDRESS_UPDATE})
+BUILT = frozenset({Tool.OPT_OUT, Tool.RESCHEDULE, Tool.ADDRESS_UPDATE, Tool.RTO})
 
 # What a failed delivery usually needs, used only when the customer's message says nothing specific.
 REASON_DEFAULT: dict[str, Tool] = {
@@ -61,7 +61,15 @@ def _reschedule_claim(f: SafeFields, stage: str, date_reason: str) -> bool:
     return says_when or answering_a_proposal
 
 
-def route(f: SafeFields, *, reason_code: str, stage: str, date_reason: str, partial: bool = False) -> Route:
+def route(
+    f: SafeFields,
+    *,
+    reason_code: str,
+    stage: str,
+    date_reason: str,
+    partial: bool = False,
+    claim: str | None = None,
+) -> Route:
     """Priority when a message makes several claims: STOP, then address, then reschedule.
     Address outranks a date because a new slot on a wrong address fails again."""
     if f.opt_out == "opt_out":
@@ -70,6 +78,10 @@ def route(f: SafeFields, *, reason_code: str, stage: str, date_reason: str, part
         return Route(Tool.ADDRESS_UPDATE, "address", "claim")
     if _reschedule_claim(f, stage, date_reason):
         return Route(Tool.RESCHEDULE, "reschedule", "claim")
+    if claim in ("refusal", "never_ordered"):  # a classifier's claim, used only when the rules found none
+        return Route(Tool.RTO, claim, "classifier")
+    if claim == "payment":
+        return Route(Tool.PAYMENT_MODE, claim, "classifier")
     if stage in ("confirming", "booked") or partial:
         return Route(Tool.RESCHEDULE, "none", "in_progress")  # mid-conversation: stay with the tool
     return Route(REASON_DEFAULT.get(reason_code, Tool.DESK), "none", "reason_default")

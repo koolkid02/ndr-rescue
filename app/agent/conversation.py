@@ -13,6 +13,7 @@ from app.agent.decide import Booked, Context
 from app.privacy.scripts import Lang
 from app.tms.address_writes import AddressWriter
 from app.tms.client import TmsClient
+from app.tms.rto_writes import RtoWriter
 from app.tms.writes import OptOutWriter, RescheduleWriter
 
 Stage = str  # asking, confirming, writing, booked, handoff, opted_out
@@ -33,6 +34,7 @@ class Conversation:
     writer: RescheduleWriter = field(repr=False)
     optout: OptOutWriter = field(repr=False)
     addr_writer: AddressWriter = field(repr=False)
+    rto_writer: RtoWriter = field(repr=False)
     language: Lang | None = None  # None until known: the first message goes out bilingual
     stage: Stage = "asking"
     proposal: Booked | None = None
@@ -49,6 +51,8 @@ class Conversation:
     needs: frozenset[str] = field(default_factory=lambda: frozenset(DEFAULT_NEEDS))
     bad_pincodes: int = 0
     addr_changes: int = 0
+    rto_stage: str = "none"  # none, confirm (asked "shall I arrange the return?"), writing
+    rto_reason: str = "customer_refused"
     awaiting_city: bool = False  # we just asked for the city: a short plain reply is that city
 
     def context(self, today: date) -> Context:
@@ -66,4 +70,5 @@ class Conversation:
             address_ok=self.address_ok,
             bad_pincodes=self.bad_pincodes,
             addr_changes=self.addr_changes,
+            rto_stage=self.rto_stage,
         )
