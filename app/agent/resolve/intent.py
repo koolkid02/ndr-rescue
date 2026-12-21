@@ -16,7 +16,7 @@ _CLAUSE = regex.compile(r"[,.;!?।\n]+")
 _EXACT_STOP = frozenset({"stop", "stopp", "stopall", "unsubscribe", "optout"})
 
 _GENERIC_STOP = regex.compile(
-    r"(?<![\w])(?:stop|stopp|unsubscribe|opt[\s\-]?out"
+    r"(?<![\w\-])(?:stop|stopp|unsubscribe|opt[\s\-]?out"
     r"|(?:band|bandh|बंद)\s+(?:karo|kar\s?do|kardo|kro|kijiye|kijie|करो|कर\s?दो|कीजिए)"
     r"|रोको|रोकिए|நிறுத்த\w*|நிறுத்து\w*|ఆపండి|ఆపు\w*|ನಿಲ್ಲಿಸ\w*)(?![\w])",
     regex.I,
@@ -30,9 +30,25 @@ _OBJ_NOUN = regex.compile(
     regex.I,
 )
 _OBJ_VERB = regex.compile(r"(?<![\w])(?:bhejna|bhejne|bhejana|bhejo|भेजना|भेजने|भेजो)(?![\w])", regex.I)
-_DIRECT = regex.compile(
-    r"(?<![\w])(?:(?:do\s*not|don'?t|dont|never)\s+(?:send|message|text|contact|call|whatsapp|bother|disturb)"
+# "Don't message me" in the forms people actually write. English is a complete phrase; the others
+# need a message noun in the same clause so that "don't bother me" (anger) is NOT an opt-out.
+_NEG_EN = regex.compile(
+    r"(?<![\w])(?:(?:do\s*not|don'?t|dont|never)\s+(?:send|message|msg|text|contact|call|whatsapp|ping|sms)"
+    r"|no\s+more\s+(?:messages?|msgs?|texts?|calls?|sms)"
+    r"|(?:do\s*not|don'?t|dont)\s+want\s+(?:any\s+)?(?:more\s+)?(?:messages?|msgs?|texts?|calls?|sms)"
     r"|remove\s+(?:my\s+number|me\s+from))(?![\w])",
+    regex.I,
+)
+_NEG_WANT = regex.compile(r"(?<![\w])(?:nahi|nahin|nhi|नहीं|नही)\s+(?:chahiye|chahie|चाहिए)(?![\w])", regex.I)
+_NEG_NATIVE = regex.compile(
+    r"அனுப்பாதீ\w*|அனுப்பாதே|பண்ணாதீ\w*|செய்யாதீ\w*|வேண்டாம்\w*"  # Tamil
+    r"|చేయకండి|చేయొద్దు|చేయవద్దు|పంపకండి|పంపొద్దు|వద్దు\w*"  # Telugu
+    r"|ಮಾಡಬೇಡಿ|ಕಳುಹಿಸಬೇಡಿ|ಕಳಿಸಬೇಡಿ|ಬೇಡ\w*"  # Kannada
+)
+_DAYWORD = regex.compile(
+    r"(?<![\w])(?:kal|parso|aaj|abhi|tomorrow|today|tonight|morning|afternoon|evening|subah|dopahar|shaam|raat"
+    r"|कल|परसों|आज|अभी|सुबह|दोपहर|शाम|रात)(?![\w])"
+    r"|நாளை|இன்று|காலை|மதியம்|மாலை|இரவு|రేపు|ఈ రోజు|ఉదయం|సాయంత్రం|ನಾಳೆ|ಇಂದು|ಬೆಳಿಗ್ಗೆ|ಸಂಜೆ",
     regex.I,
 )
 _CONDITION = regex.compile(r"(?<![\w])(?:before|after|between|till|until|tak|se\s+pehle)(?![\w])", regex.I)
@@ -42,6 +58,15 @@ _ANGER_STOP = regex.compile(
 _NEGATED_STOP = regex.compile(
     r"(?<![\w])(?:don'?t|do\s+not|never|mat|nahi|nahin)\s+(?:\w+\s+)?(?:stop|band|रोको)(?![\w])", regex.I
 )
+
+
+def _says_dont_message(clause: str) -> bool:
+    if _NEG_EN.search(clause):
+        return True
+    has_noun = bool(_OBJ_NOUN.search(clause))
+    return has_noun and bool(
+        _MAT_PHRASE.search(clause) or _NEG_WANT.search(clause) or _NEG_NATIVE.search(clause)
+    )
 
 
 def detect_opt_out(text: str) -> tuple[OptOut, str]:
@@ -59,9 +84,13 @@ def detect_opt_out(text: str) -> tuple[OptOut, str]:
             verdict, rule = ("unknown", "OPT-NEG-01") if verdict == "none" else (verdict, rule)
         elif _GENERIC_STOP.search(clause) and has_obj:
             return "opt_out", "OPT-STOP-01"
-        elif _MAT_PHRASE.search(clause) and _OBJ_NOUN.search(clause):
-            return "opt_out", "OPT-MAT-01"
-        elif _DIRECT.search(clause) and not _CONDITION.search(clause):
+        elif _says_dont_message(clause):
+            if _CONDITION.search(clause):
+                continue  # "don't call before 6": a preference about timing, not an opt-out
+            if _DAYWORD.search(clause):
+                if verdict == "none":  # "don't call tomorrow": a person reads it, we do not guess
+                    verdict, rule = "unknown", "OPT-TEMPORAL-01"
+                continue
             return "opt_out", "OPT-DIRECT-01"
         elif _ANGER_STOP.search(clause):
             continue  # anger, not an opt-out
