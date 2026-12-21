@@ -103,8 +103,13 @@ the desk with the tool's name as the reason (tool_not_built:payment_mode), so ev
   yes; the pincode is checked with the TMS (`valid` and `serviceable`); the write is idempotent and is
   read back field by field. A lost response is settled by comparing the shipment's address, since the
   endpoint takes no note.
-- **Bad pincodes: the second one goes to the desk** (the team's proposal, still unconfirmed).
-- **One automatic address update per case**; a further change goes to the desk (same rule as bookings).
+- **Bad pincodes: the second one goes to the desk.** This is the team's proposal and stays a loop guard
+  on the typed path; revisit the number when the location pin (D14) exists.
+- **No second address change (decided).** One automatic address update per case; any further change goes
+  to the desk, the same rule as bookings. It stops a customer ping-ponging between two addresses, each
+  of which is a TMS write the courier's route may already be planned around.
+- **Open:** when the pincode differs from the one on file, the city on file may no longer match (the live
+  run paired a Bengaluru pincode with Mumbai). Proposal: ask for the city whenever the pincode changes.
 - **No address ever lands in a non-PII place:** agent messages keep the `{address}` placeholder in the
   trail and the real text only in the PII table; the write row holds an address id; the pincode is
   redacted from request logs (a test caught that leak).
@@ -127,3 +132,16 @@ opt-out sync, an unconfirmed booking or an unconfirmed address is retried withou
 STOP itself is local and immediate. Limitation: per-request TMS keys are memory-only by rule, so a
 process restart loses the ability to retry until the customer or the desk acts; a deployment key for the
 TMS would close that.
+
+## D14. Location pin (proposal, not built)
+CLAUDE.md says to ask for a pin first and then only what is missing. A pin is the better primary path on
+the real channel, but it does not remove the typed path:
+- The test hooks must work from typed text alone, and some customers will not share a pin.
+- A pin is coordinates, not an address. The TMS write needs line1, landmark, city and pincode, and it has
+  no pin endpoint. A pin still leaves the house number and landmark to be typed.
+- Getting a pincode from coordinates needs a lookup. Sending coordinates to a third-party geocoder would
+  break hard rule 1, so it would have to be an offline pincode dataset (nearest centroid) that the
+  customer then confirms, with the TMS pincode check as the final gate.
+- Whether Twilio delivers WhatsApp location messages with latitude and longitude on this account has not
+  been checked (send a pin to the sandbox number and read the payload).
+The pin cuts bad pincodes and typing, so the loop guard rarely fires; it does not replace the guard.
