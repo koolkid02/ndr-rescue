@@ -97,12 +97,28 @@ T: Final[dict[str, dict[str, str]]] = {
         "hi": "मैं यह बुकिंग अपने आप नहीं बदल सकता। हमारी NDR टीम जल्द ही आपसे संपर्क करेगी।",
         "ta": "இந்த பதிவை என்னால் தானாக மாற்ற முடியாது. எங்கள் NDR குழு விரைவில் உங்களை தொடர்பு கொள்ளும்.",
     },
+    "stop_ack": {
+        "en": "Understood. We have stopped messaging you. Thank you.",
+        "hinglish": "Samajh gaye. Humne aapko message bhejna band kar diya hai. Dhanyavaad.",
+        "hi": "समझ गए। हमने आपको संदेश भेजना बंद कर दिया है। धन्यवाद।",
+        "ta": "புரிந்தது. உங்களுக்கு செய்திகள் அனுப்புவதை நிறுத்திவிட்டோம். நன்றி.",
+    },
     "checking": {
         "en": "I am checking this with our delivery system. Our team will confirm shortly.",
         "hinglish": "Main yeh hamare delivery system mein check kar raha hoon. Hamari team jaldi confirm karegi.",
         "hi": "मैं इसे हमारे डिलीवरी सिस्टम में जाँच रहा हूँ। हमारी टीम जल्द ही पुष्टि करेगी।",
         "ta": "இதை எங்கள் டெலிவரி அமைப்பில் சரிபார்க்கிறேன். எங்கள் குழு விரைவில் உறுதிப்படுத்தும்.",
     },
+}
+
+
+# Every opening ends with how to stop. The keyword is the English word STOP in every language, so
+# the opt-out never depends on a native-language phrase we have not had checked.
+STOP_HINT: Final[dict[str, str]] = {
+    "en": "Reply STOP to opt out.",
+    "hinglish": "Opt out karne ke liye STOP likhiye.",
+    "hi": "संदेश बंद करने के लिए STOP लिखें।",
+    "ta": "நிறுத்த STOP என்று அனுப்புங்கள்.",
 }
 
 
@@ -119,4 +135,5 @@ def render(key: str, lang: Lang | None, **fields: str) -> str:
     chosen = lang if lang in LANGS else "en"
     if "slot" in fields and fields["slot"] in SLOT_WORDS["en"]:
         fields = {**fields, "slot": SLOT_WORDS[chosen][fields["slot"]]}
-    return T[key][chosen].format(**fields)
+    text = T[key][chosen].format(**fields)
+    return f"{text} {STOP_HINT[chosen]}" if key.startswith("open_") else text

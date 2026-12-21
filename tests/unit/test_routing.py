@@ -1,0 +1,194 @@
+"""Routing: what the customer CLAIMS decides the tool, and STOP beats everything in every state.
+
+Two questions, answered here in code:
+  1. Does STOP reach the opt-out tool from every state, for every NDR reason, even for a message the
+     guard blocked?                                      -> TestStop
+  2. Does a reply route by the customer's intent even when it differs from the NDR reason?
+                                                         -> TestIntentBeatsReason
+"""
+
+from __future__ import annotations
+
+from datetime import date
+
+import pytest
+
+from app.agent.decide import Booked, Context, decide
+from app.agent.resolve.resolver import resolve
+from app.agent.routing import BUILT, REASON_DEFAULT, Tool, route
+
+MON, TUE = date(2026, 12, 21), date(2026, 12, 22)
+REASONS = [
+    "CUSTOMER_NOT_REACHABLE",
+    "FUTURE_DELIVERY_REQUESTED",
+    "ADDRESS_ISSUE",
+    "COD_NOT_READY",
+    "CUSTOMER_REFUSED",
+]
+STAGES = ["asking", "confirming", "writing", "booked", "handoff"]  # opted_out is covered separately
+
+
+def ctx(stage: str = "asking", reason: str = "CUSTOMER_NOT_REACHABLE", **kw: object) -> Context:
+    extra: dict[str, object] = {}
+    if stage == "confirming":
+        extra["proposal"] = Booked(TUE, "evening")
+    if stage == "booked":
+        extra["booked"] = Booked(TUE, "evening")
+    return Context(reason_code=reason, stage=stage, today=MON, **{**extra, **kw})  # type: ignore[arg-type]
+
+
+def decide_text(text: str, **kw: object):  # type: ignore[no-untyped-def]
+    blocked = bool(kw.pop("blocked", False))
+    c = ctx(**kw)  # type: ignore[arg-type]
+    r = resolve(text, MON)
+    reason = next(d.outcome for d in r.decisions if d.field == "date")
+    return decide(c, r.safe, reason, blocked=blocked)
+
+
+def route_text(text: str, reason: str = "CUSTOMER_NOT_REACHABLE", stage: str = "asking"):  # type: ignore[no-untyped-def]
+    r = resolve(text, MON)
+    date_reason = next(d.outcome for d in r.decisions if d.field == "date")
+    return route(r.safe, reason_code=reason, stage=stage, date_reason=date_reason)
+
+
+class TestStop:
+    """STOP means opt out, from wherever the conversation is."""
+
+    @pytest.mark.parametrize("stage", STAGES)
+    @pytest.mark.parametrize("reason", REASONS)
+    @pytest.mark.parametrize(
+        "text",
+        ["STOP", "stop", "stop bhejna band karo", "haan, stop messaging me", "do not message me again"],
+    )
+    def test_every_state_and_every_reason_reaches_the_opt_out_tool(
+        self, stage: str, reason: str, text: str
+    ) -> None:
+        assert decide_text(text, stage=stage, reason=reason).kind == "opt_out"
+
+    @pytest.mark.parametrize("stage", STAGES)
+    def test_even_a_message_the_guard_blocked_still_opts_out(self, stage: str) -> None:
+        assert decide_text("STOP", stage=stage, blocked=True).kind == "opt_out"
+
+    def test_stop_outranks_a_date_and_an_address_in_the_same_message(self) -> None:
+        text = "kal shaam, Flat 12 Gandhi Nagar near SBI ATM pincode 560038, stop messaging me"
+        assert route_text(text).tool is Tool.OPT_OUT
+        assert decide_text(text, stage="confirming").kind == "opt_out"
+
+    def test_after_it_has_ended_there_is_silence_and_no_second_opt_out(self) -> None:
+        assert decide_text("STOP", stage="opted_out").kind == "no_reply"
+        assert decide_text("kal shaam", stage="opted_out").kind == "no_reply"
+
+    def test_anger_is_not_an_opt_out_and_an_unclear_stop_goes_to_a_person(self) -> None:
+        assert decide_text("stop wasting my time").kind != "opt_out"
+        assert decide_text("please stop").kind == "handoff"  # never guessed either way
+
+    def test_the_opt_out_tool_is_built(self) -> None:
+        assert Tool.OPT_OUT in BUILT
+
+
+class TestIntentBeatsReason:
+    """The NDR reason is only a default. What the customer says decides."""
+
+    @pytest.mark.parametrize("reason", REASONS)
+    def test_a_day_and_slot_route_to_reschedule_whatever_the_reason(self, reason: str) -> None:
+        r = route_text("kal shaam ko bhej do", reason)
+        assert (r.tool, r.claim, r.why) == (Tool.RESCHEDULE, "reschedule", "claim")
+
+    @pytest.mark.parametrize("reason", REASONS)
+    @pytest.mark.parametrize(
+        "text",
+        [
+            "Flat 12, Gandhi Nagar, near SBI ATM, pincode 560038",
+            "SBI ATM ke paas",
+            "house number 14",
+            "mera pincode 560038 hai",
+        ],
+    )
+    def test_address_details_route_to_address_update_whatever_the_reason(
+        self, reason: str, text: str
+    ) -> None:
+        r = route_text(text, reason)
+        assert (r.tool, r.claim, r.why) == (Tool.ADDRESS_UPDATE, "address", "claim")
+
+    @pytest.mark.parametrize(("reason", "tool"), sorted(REASON_DEFAULT.items()))
+    def test_with_no_claim_the_reason_picks_the_default_tool(self, reason: str, tool: Tool) -> None:
+        r = route_text("ok", reason)
+        assert (r.tool, r.claim, r.why) == (tool, "none", "reason_default")
+
+    def test_the_claim_beats_the_reason_both_ways(self) -> None:
+        assert route_text("Flat 12, Gandhi Nagar", "CUSTOMER_NOT_REACHABLE").tool is Tool.ADDRESS_UPDATE
+        assert route_text("kal shaam", "ADDRESS_ISSUE").tool is Tool.RESCHEDULE
+        assert route_text("kal shaam", "CUSTOMER_REFUSED").tool is Tool.RESCHEDULE
+        assert route_text("kal shaam", "COD_NOT_READY").tool is Tool.RESCHEDULE
+
+    def test_address_outranks_a_date_because_a_new_slot_on_a_wrong_address_fails_again(self) -> None:
+        r = route_text("kal shaam, Flat 12 Gandhi Nagar near SBI ATM pincode 560038")
+        assert r.tool is Tool.ADDRESS_UPDATE
+
+    @pytest.mark.parametrize("text", ["23/12", "2 din baad", "parso 5 baje", "12-12-26 shaam"])
+    def test_a_number_that_is_part_of_a_date_is_not_mistaken_for_an_address(self, text: str) -> None:
+        assert route_text(text).tool is Tool.RESCHEDULE
+
+    @pytest.mark.parametrize("reason", REASONS)
+    def test_an_answer_to_a_pending_proposal_stays_with_reschedule(self, reason: str) -> None:
+        assert route_text("haan", reason, stage="confirming").tool is Tool.RESCHEDULE
+        assert route_text("nahi", reason, stage="confirming").tool is Tool.RESCHEDULE
+
+    @pytest.mark.parametrize("reason", REASONS)
+    def test_a_thank_you_after_a_booking_does_not_bounce_to_the_desk(self, reason: str) -> None:
+        r = route_text("thanks", reason, stage="booked")
+        assert r.tool is Tool.RESCHEDULE and r.why == "in_progress"
+        assert decide_text("thanks", stage="booked", reason=reason).kind == "ack_booked"
+
+    @pytest.mark.parametrize("reason", REASONS)
+    def test_a_slot_claim_on_any_reason_becomes_a_proposal_not_a_handoff(self, reason: str) -> None:
+        a = decide_text("kal shaam", reason=reason)
+        assert (a.kind, a.day, a.slot) == ("propose", TUE, "evening")
+
+    def test_claims_for_tools_not_built_yet_go_to_the_desk_and_name_the_tool(self) -> None:
+        a = decide_text("Flat 12, Gandhi Nagar, pincode 560038")
+        assert (a.kind, a.why) == ("handoff", "tool_not_built:address_update")
+        assert decide_text("ok", reason="COD_NOT_READY").why == "tool_not_built:payment_mode"
+        assert decide_text("ok", reason="CUSTOMER_REFUSED").why == "tool_not_built:rto"
+        assert decide_text("ok", reason="ADDRESS_ISSUE").why == "tool_not_built:address_update"
+
+    def test_the_registry_says_exactly_which_tools_exist(self) -> None:
+        assert BUILT == {Tool.OPT_OUT, Tool.RESCHEDULE}
+
+
+class TestClaimsWeCannotRecogniseYet:
+    """Intents with no classifier yet. Each is the right tool once one exists; today they fall to the
+    reason's default. Strict xfail: these start failing loudly the day a classifier is added."""
+
+    @pytest.mark.xfail(reason="no payment-intent classifier yet", strict=True)
+    @pytest.mark.parametrize(
+        "text", ["cash nahi hai abhi", "I will pay online", "UPI se pay kar dunga", "பணம் இல்லை"]
+    )
+    def test_cant_pay_cash_routes_to_payment_mode(self, text: str) -> None:
+        assert route_text(text, "CUSTOMER_NOT_REACHABLE").tool is Tool.PAYMENT_MODE
+
+    @pytest.mark.xfail(reason="no refusal-intent classifier yet", strict=True)
+    @pytest.mark.parametrize(
+        "text",
+        [
+            "I never ordered this",
+            "maine yeh order nahi kiya",
+            "cancel it, I don't want it",
+            "நான் ஆர்டர் செய்யவில்லை",
+        ],
+    )
+    def test_never_ordered_or_refused_routes_to_rto(self, text: str) -> None:
+        assert route_text(text, "CUSTOMER_NOT_REACHABLE").tool is Tool.RTO
+
+    @pytest.mark.xfail(reason="no abuse or off-topic classifier yet", strict=True)
+    @pytest.mark.parametrize(
+        ("text", "claim"),
+        [
+            ("You people are useless idiots", "abuse"),
+            ("Pagal ho kya", "abuse"),
+            ("What is the cricket score today?", "off_topic"),  # today: "today" is read as a date claim
+            ("Aaj match kaun jeeta?", "off_topic"),  # "aaj" likewise
+        ],
+    )
+    def test_abuse_and_off_topic_are_their_own_claims(self, text: str, claim: str) -> None:
+        assert route_text(text, "CUSTOMER_NOT_REACHABLE").claim == claim

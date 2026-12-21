@@ -125,17 +125,11 @@ def build_graph(rt: Runtime) -> Any:
     def act(state: TurnState) -> dict[str, Any]:
         conv, a = conv_of(state), state["action"]
         keys: list[tuple[str, dict[str, str]]] = []
-        now = rt.clock()
-        shown = {"date": "", "slot": ""}
         if a.kind != "clarify":
             conv.unclear = 0
         match a.kind:
             case "opt_out":
-                db.add_opt_out(rt.conn, conv.phone_hash, conv.case_id, now)  # local block first
-                conv.stage = "opted_out"
-                db.set_case(rt.conn, conv.case_id, "closed", outcome="opt_out")
-                out = conv.optout.opt_out(conv.case_id, conv.ndr_id, conv.awb)
-                audit(conv, state, "act", "opt_out", {"tms": out.status, "reason": out.reason})
+                keys += perform_opt_out(rt, conv, state["trace_id"], via="graph")
             case "handoff" | "handoff_change":
                 handoff(rt, conv, a.why)
                 keys.append((a.kind, {}))
@@ -166,8 +160,7 @@ def build_graph(rt: Runtime) -> Any:
                 keys.append(("clarify", {}))
             case "ack_booked":
                 if conv.booked:
-                    shown = {"date": fmt_date(conv.booked.day), "slot": conv.booked.slot}
-                    keys.append(("done", shown))
+                    keys.append(("done", {"date": fmt_date(conv.booked.day), "slot": conv.booked.slot}))
             case "checking":
                 keys.append(("checking", {}))
             case "no_reply":
@@ -220,7 +213,32 @@ def _booked(rt: Runtime, conv: Conversation) -> None:
     conv.booked, conv.pending, conv.proposal = conv.pending, None, None
     conv.partial_day = conv.partial_slot = None
     conv.stage = "booked"
-    db.set_case(rt.conn, conv.case_id, "resolved", outcome="reattempt")
+    db.set_case(rt.conn, conv.case_id, "resolved", outcome="reattempt", resolved_at=rt.clock())
+
+
+def perform_opt_out(
+    rt: Runtime, conv: Conversation, trace_id: str, *, via: str
+) -> list[tuple[str, dict[str, str]]]:
+    """STOP. Block the number locally first, then tell the TMS, then send ONE polite acknowledgement
+    and end the conversation. The closing audit event records whether the case was resolved (a
+    booking had been confirmed) or not, against this order, so it can be looked up later."""
+    now = rt.clock()
+    resolved = conv.booked is not None
+    db.add_opt_out(rt.conn, conv.phone_hash, conv.case_id, now)  # before any TMS call: it cannot fail us
+    conv.stage, conv.proposal, conv.pending = "opted_out", None, None
+    db.set_case(rt.conn, conv.case_id, "closed", outcome="opt_out", resolved_at=now if resolved else None)
+    tms: str
+    try:
+        tms = conv.optout.opt_out(conv.case_id, conv.ndr_id, conv.awb).status
+    except Exception as e:  # the local block already holds; the TMS write is retried by recover()
+        tms = f"error:{type(e).__name__}"
+    db.audit(
+        rt.conn, conv.case_id, trace_id, "close",
+        "stopped_resolved" if resolved else "stopped_unresolved",
+        {"ndr_id": conv.ndr_id, "awb": conv.awb, "booked": resolved, "tms_opt_out": tms, "via": via},
+        now,
+    )  # fmt: skip
+    return [("stop_ack", {})]
 
 
 def _settle(rt: Runtime, conv: Conversation) -> None:
@@ -263,6 +281,8 @@ def _write(
         )  # the TMS says STOP: never message again
         conv.stage = "opted_out"
         db.set_case(rt.conn, conv.case_id, "closed", outcome="opt_out")
+        db.audit(rt.conn, conv.case_id, state["trace_id"], "close", "tms_opted_out",
+                 {"ndr_id": conv.ndr_id, "awb": conv.awb}, rt.clock())  # fmt: skip
         return []
     if out.status == "failed":
         handoff(rt, conv, f"tms_{out.reason}")

@@ -8,47 +8,11 @@ from __future__ import annotations
 
 import logging
 from datetime import date
-from typing import Any
 
 import pytest
-from fastapi.testclient import TestClient
 
-from app.config import Settings
-from app.main import create_app
-from tests.conftest import KEY, MON, ist_morning
-from tests.fake_tms import FakeClock, FakeTms
-
-AWB, NDR = "DLVHOOK0001", "NDRHOOK0001"
-
-
-class Env:
-    def __init__(
-        self, *, lang: str | None = "hinglish", reason: str = "CUSTOMER_NOT_REACHABLE", enabled: bool = True
-    ):
-        self.clock = FakeClock()
-        self.fake = FakeTms(today=MON, clock=self.clock, api_key=KEY)
-        self.fake.add_shipment(AWB)
-        self.fake.add_ndr(AWB, NDR, reason_code=reason)
-        self.fake.ndrs[0]["customer"]["preferred_language"] = lang
-        self.today = [MON]
-        settings = Settings(eval_hooks_enabled=enabled, phone_hash_key="test-hash-key")
-        self.app = create_app(
-            settings,
-            transport_factory=lambda: self.fake,
-            clock=lambda: ist_morning(self.today[0]),
-            sleep=self.clock.sleep,
-        )
-        self.http = TestClient(self.app)
-
-    def start(self, awb: str = AWB, key: str = KEY) -> dict[str, Any]:
-        r = self.http.post("/api/eval/conversations", json={"awb": awb, "tms_api_key": key})
-        assert r.status_code == 200, r.text
-        return r.json()  # type: ignore[no-any-return]
-
-    def say(self, cid: str, text: str) -> list[str]:
-        r = self.http.post(f"/api/eval/conversations/{cid}/messages", json={"text": text})
-        assert r.status_code == 200, r.text
-        return [m["text"] for m in r.json()["messages"]]
+from tests.conftest import KEY
+from tests.integration.helpers import AWB, Env
 
 
 @pytest.fixture
@@ -233,7 +197,8 @@ def test_a_change_on_the_day_goes_to_the_desk(env: Env) -> None:
 
 def test_stop_opts_out_in_the_tms_and_the_agent_goes_silent(env: Env) -> None:
     cid = env.start()["conversation_id"]
-    assert env.say(cid, "STOP") == []  # never message again, not even an acknowledgement
+    ack = env.say(cid, "STOP")
+    assert len(ack) == 1 and "message bhejna band" in ack[0]  # one polite acknowledgement, then it ends
     assert env.fake.opt_outs(AWB) == 1 and env.fake.shipments[AWB]["opted_out"] is True
     assert env.say(cid, "kal shaam ko aana") == [] and env.fake.posts() == []
 
@@ -242,14 +207,14 @@ def test_stop_bhejna_band_karo_opts_out_but_stop_wasting_my_time_does_not(env: E
     cid = env.start()["conversation_id"]
     assert env.say(cid, "stop wasting my time")  # anger: the agent still answers
     assert env.fake.opt_outs(AWB) == 0
-    assert env.say(cid, "stop bhejna band karo") == []
+    assert len(env.say(cid, "stop bhejna band karo")) == 1  # the one acknowledgement
     assert env.fake.opt_outs(AWB) == 1
 
 
 def test_stop_while_a_confirmation_is_pending_wins(env: Env) -> None:
     cid = env.start()["conversation_id"]
     env.say(cid, "kal shaam")
-    assert env.say(cid, "haan, stop messaging me") == []
+    assert len(env.say(cid, "haan, stop messaging me")) == 1
     assert env.fake.posts() == [] and env.fake.opt_outs(AWB) == 1
 
 

@@ -1,0 +1,44 @@
+"""Shared harness for the hook tests: a real app wired to the fault-injecting fake TMS."""
+
+from __future__ import annotations
+
+from typing import Any
+
+from fastapi.testclient import TestClient
+
+from app.config import Settings
+from app.main import create_app
+from tests.conftest import KEY, MON, ist_morning
+from tests.fake_tms import FakeClock, FakeTms
+
+AWB, NDR = "DLVHOOK0001", "NDRHOOK0001"
+
+
+class Env:
+    def __init__(
+        self, *, lang: str | None = "hinglish", reason: str = "CUSTOMER_NOT_REACHABLE", enabled: bool = True
+    ):
+        self.clock = FakeClock()
+        self.fake = FakeTms(today=MON, clock=self.clock, api_key=KEY)
+        self.fake.add_shipment(AWB)
+        self.fake.add_ndr(AWB, NDR, reason_code=reason)
+        self.fake.ndrs[0]["customer"]["preferred_language"] = lang
+        self.today = [MON]
+        settings = Settings(eval_hooks_enabled=enabled, phone_hash_key="test-hash-key")
+        self.app = create_app(
+            settings,
+            transport_factory=lambda: self.fake,
+            clock=lambda: ist_morning(self.today[0]),
+            sleep=self.clock.sleep,
+        )
+        self.http = TestClient(self.app)
+
+    def start(self, awb: str = AWB, key: str = KEY) -> dict[str, Any]:
+        r = self.http.post("/api/eval/conversations", json={"awb": awb, "tms_api_key": key})
+        assert r.status_code == 200, r.text
+        return r.json()  # type: ignore[no-any-return]
+
+    def say(self, cid: str, text: str) -> list[str]:
+        r = self.http.post(f"/api/eval/conversations/{cid}/messages", json={"text": text})
+        assert r.status_code == 200, r.text
+        return [m["text"] for m in r.json()["messages"]]

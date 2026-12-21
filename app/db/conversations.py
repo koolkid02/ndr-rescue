@@ -83,11 +83,11 @@ def create_case(conn: sqlite3.Connection, ndr: NdrRecord, pkey: str, now: dateti
 
 
 def set_case(conn: sqlite3.Connection, case_id: str, state: str, *, outcome: str | None = None,
-             language: str | None = None) -> None:  # fmt: skip
+             language: str | None = None, resolved_at: datetime | None = None) -> None:  # fmt: skip
     conn.execute(
         "UPDATE cases SET state = ?, outcome = COALESCE(?, outcome), language = COALESCE(?, language),"
-        " version = version + 1 WHERE id = ?",
-        (state, outcome, language, case_id),
+        " resolved_at = COALESCE(resolved_at, ?), version = version + 1 WHERE id = ?",
+        (state, outcome, language, _iso(resolved_at) if resolved_at else None, case_id),
     )
     conn.commit()
 

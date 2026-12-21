@@ -35,6 +35,7 @@ def create_app(
     )
     app = FastAPI(title="NDR rescue", version="0.1.0")
     app.state.conn = conn  # for tests and the console; not exposed over HTTP
+    app.state.service = service
 
     @app.get("/health")
     def health() -> dict[str, str]:

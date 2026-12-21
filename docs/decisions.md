@@ -64,8 +64,43 @@ memory only and never logged, stored or echoed (not even in a validation error).
 - A failure inside a turn never becomes a 500 or a half-done booking: it becomes a desk handoff,
   logged by error class only.
 
-## D9. STOP gets no reply at all  (OPEN: needs a decision)
-"STOP means opt out ... never message again." Read literally, an acknowledgement is a message, so
-the agent writes the opt-out to the TMS, blocks the number locally first, and sends nothing. Many
-senders do send one polite confirmation. If Dellivery's legal reading allows exactly one, it is a
-one-line change; until someone decides, the stricter reading stands.
+## D9. STOP: one polite acknowledgement, then the conversation ends  (decided)
+The first message of every conversation says "Reply STOP to opt out." in the customer's language; the
+keyword is the English word STOP everywhere, so the opt-out never depends on a native-language phrase.
+On STOP the agent blocks the number locally first, tells the TMS, sends ONE acknowledgement, and goes
+silent for good (no second acknowledgement, no reply to anything later).
+- The case is closed with outcome opt_out, and a closing audit event is written against the order:
+  stopped_resolved (a booking had been confirmed) or stopped_unresolved, with NDR id and AWB, so a
+  later problem can be traced to this customer and order.
+- STOP is checked first, in every stage, for every NDR reason, and even for a message the guard blocked
+  or a turn that crashed. Tests cover each combination.
+- "Don't message me" opts out in English, Hinglish, Hindi and Tamil (Telugu and Kannada are marked for a
+  native speaker). Anger ("stop wasting my time", "don't bother me") is not an opt-out. When it is
+  genuinely unclear ("please stop", "don't message me tomorrow") a person decides.
+- The deterministic detector is the legal floor: offline, free, testable. It is frozen on purpose; see D11.
+- Open: the TMS-side opt-out is retried by recover(), which nothing calls on a schedule yet, and
+  conversations (and so the per-request TMS keys) are memory-only, so a restart loses the retry. The
+  local block holds regardless.
+
+## D10. Routing follows what the customer claims, not only the NDR reason
+app/agent/routing.py maps a message to a tool: STOP first, then address, then reschedule; with no
+recognisable claim the NDR reason picks the default tool. A claim for a tool that is not built yet goes
+to the desk with the tool's name as the reason (tool_not_built:address_update), so every gap is visible
+in the audit trail.
+- Choices to confirm: (1) a reschedule request on an ADDRESS_ISSUE case is honoured without fixing the
+  address first; (2) a message with both an address and a date goes to the address tool, because a new
+  slot on a wrong address fails again.
+- Known weakness: abuse, off-topic, "can't pay cash" and "never ordered" have no recogniser, and a date
+  word inside off-topic text ("cricket score today") is read as a reschedule claim. Strict xfail tests
+  track each one.
+
+## D11. Where an LLM may help (proposal, not built)
+Principle: PII handling is deterministic; conversation may use an LLM.
+- Stays deterministic: the guard, masking, the model gate, STOP, dates and the rules checks, and every
+  TMS write. The model interprets and writes text; code checks the rules and acts.
+- LLM candidates: recognising claims the lexicons cannot (payment, refusal, abuse, off-topic, messy
+  Tamil/Telugu/Kannada), and writing natural replies.
+- Constraints that do not move: it only ever receives SafeText, and no customer text at all in an
+  ADDRESS_ISSUE case or when an address is detected, so in those cases routing stays deterministic. Its
+  answer is a closed enum validated by code. It may only escalate toward safety (STOP, a person): it can
+  never turn a deterministic opt-out into "no". Every call is logged without the text.

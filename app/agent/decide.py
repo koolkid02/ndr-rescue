@@ -11,13 +11,13 @@ from datetime import date
 from typing import Literal
 
 from app.agent.resolve.resolver import SafeFields
+from app.agent.routing import BUILT, Tool, route
 
 Kind = Literal[
     "opt_out", "handoff", "handoff_change", "propose", "write", "ask_when", "ask_day", "ask_slot",
     "invalid_date", "clarify", "ack_booked", "checking", "no_reply",
 ]  # fmt: skip
 
-SLICE_REASONS = frozenset({"CUSTOMER_NOT_REACHABLE", "FUTURE_DELIVERY_REQUESTED"})
 MAX_UNCLEAR = 2
 BAD_DATE_REASONS = frozenset({"out_of_window", "sunday", "past"})
 
@@ -50,10 +50,12 @@ class Action:
 
 
 def decide(ctx: Context, f: SafeFields, date_reason: str, *, blocked: bool = False) -> Action:
+    """One customer message in, one action out. STOP is checked first, in every stage and for every
+    NDR reason, before anything else can intercept the message."""
     if ctx.stage == "opted_out":
-        return Action("no_reply", why="opted_out")
+        return Action("no_reply", why="opted_out")  # already stopped and acknowledged: silence from here
     if f.opt_out == "opt_out":
-        return Action("opt_out", why="stop")  # STOP always wins, whatever else the message says
+        return Action("opt_out", why="stop")  # whatever else the message says, whatever state we are in
     if blocked:
         return Action("handoff", why="guard_blocked")  # nothing about the text is trusted
     if f.opt_out == "unknown":
@@ -62,8 +64,13 @@ def decide(ctx: Context, f: SafeFields, date_reason: str, *, blocked: bool = Fal
         return Action("no_reply", why="with_desk")
     if ctx.stage == "writing":
         return Action("checking", why="write_unsettled")  # never say "done" until the TMS shows it
-    if ctx.reason_code not in SLICE_REASONS:
-        return Action("handoff", why="not_automated_yet")
+
+    partial = ctx.partial_day is not None or ctx.partial_slot is not None
+    r = route(f, reason_code=ctx.reason_code, stage=ctx.stage, date_reason=date_reason, partial=partial)
+    if r.tool not in BUILT:
+        return Action("handoff", why=f"tool_not_built:{r.tool}")  # named, so the gap is countable
+    if r.tool is not Tool.RESCHEDULE:
+        return Action("handoff", why=f"no_route:{r.tool}")
 
     new_day = f.date if not isinstance(f.date, str) else None
     new_slot = f.slot if f.slot != "unknown" else None

@@ -12,7 +12,8 @@ from datetime import UTC, datetime
 from typing import Any
 
 from app.agent.conversation import Conversation
-from app.agent.graph import Runtime, TurnState, build_graph, handoff
+from app.agent.graph import Runtime, TurnState, build_graph, handoff, perform_opt_out
+from app.agent.resolve.intent import detect_opt_out
 from app.config import Settings
 from app.db import conversations as db
 from app.messages.templates import render
@@ -125,10 +126,15 @@ class ConversationService:
                 out = self._graph.invoke(state)
             except Exception as e:  # never leave the customer with a 500 or a half-done booking
                 log.error("turn failed: %s (trace %s)", type(e).__name__, trace)  # class only: no text
-                if conv.stage != "opted_out":
-                    handoff(self._rt, conv, "internal_error")
-                    return [render("handoff", conv.language)]
-                return []
+                if conv.stage == "opted_out":
+                    return []
+                if detect_opt_out(text)[0] == "opt_out":  # STOP must work even when a node breaks
+                    return [
+                        render(k, conv.language)
+                        for k, _ in perform_opt_out(self._rt, conv, trace, via="fallback")
+                    ]
+                handoff(self._rt, conv, "internal_error")
+                return [render("handoff", conv.language)]
             replies: list[str] = out.get("replies", [])
             return replies
 
