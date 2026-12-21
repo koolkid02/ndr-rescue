@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NDR desk</title>
+<style>
+  :root { --bg:#f6f7f9; --card:#fff; --ink:#1b1f24; --mute:#667085; --line:#e3e6eb; --accent:#1f6feb;
+          --good:#1a7f37; --warn:#b54708; --bad:#b42318; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#0f1115; --card:#171a21; --ink:#e8eaee; --mute:#98a2b3; --line:#2a2f3a; --accent:#58a6ff;
+            --good:#3fb950; --warn:#e3a008; --bad:#f97066; } }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink); font:14px/1.45 system-ui, sans-serif; }
+  header { display:flex; flex-wrap:wrap; gap:8px 16px; align-items:center; padding:10px 16px;
+           background:var(--card); border-bottom:1px solid var(--line); }
+  h1 { font-size:16px; margin:0 8px 0 0; }
+  input, select, button, textarea { font:inherit; color:inherit; background:var(--card);
+           border:1px solid var(--line); border-radius:6px; padding:5px 8px; }
+  button { cursor:pointer; } button.primary { background:var(--accent); color:#fff; border-color:var(--accent); }
+  button:disabled { opacity:.5; cursor:default; }
+  main { padding:12px 16px; display:grid; gap:12px; }
+  #metrics { display:grid; grid-template-columns:repeat(auto-fit, minmax(130px,1fr)); gap:8px; }
+  .m { background:var(--card); border:1px solid var(--line); border-radius:8px; padding:8px 10px; }
+  .m b { display:block; font-size:20px; } .m span { color:var(--mute); font-size:12px; }
+  .filters { display:flex; flex-wrap:wrap; gap:8px; align-items:center; }
+  .cols { display:grid; grid-template-columns:minmax(0,1.3fr) minmax(0,1fr); gap:12px; align-items:start; }
+  @media (max-width:900px) { .cols { grid-template-columns:1fr; } }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:8px; overflow:auto; }
+  table { width:100%; border-collapse:collapse; } th, td { text-align:left; padding:6px 10px; white-space:nowrap; }
+  th { color:var(--mute); font-weight:500; border-bottom:1px solid var(--line); position:sticky; top:0; background:var(--card); }
+  tbody tr { cursor:pointer; border-bottom:1px solid var(--line); } tbody tr:hover, tr.sel { background:color-mix(in srgb, var(--accent) 10%, transparent); }
+  .pill { padding:1px 8px; border-radius:99px; font-size:12px; border:1px solid var(--line); }
+  .handoff { color:var(--warn); border-color:var(--warn); } .resolved { color:var(--good); border-color:var(--good); }
+  .closed { color:var(--mute); }
+  #detail { padding:12px; display:grid; gap:10px; } #detail h2 { font-size:14px; margin:0; }
+  .msg { max-width:88%; padding:6px 10px; border-radius:10px; border:1px solid var(--line); margin:4px 0; white-space:pre-wrap; }
+  .msg.customer { background:var(--bg); } .msg.agent { margin-left:auto; border-color:var(--accent); }
+  .msg.desk { margin-left:auto; border-color:var(--good); } .who { font-size:11px; color:var(--mute); }
+  .tl { font-size:12px; color:var(--mute); } .tl div { padding:2px 0; border-bottom:1px dashed var(--line); }
+  .row { display:flex; flex-wrap:wrap; gap:8px; } textarea { width:100%; min-height:56px; }
+  .err { color:var(--bad); } .hint { color:var(--mute); font-size:12px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>NDR desk</h1>
+  <input id="token" type="password" placeholder="Console token" size="18" autocomplete="off">
+  <input id="desk" placeholder="Your name" size="12" maxlength="40">
+  <button id="connect" class="primary">Connect</button>
+  <span id="status" class="hint"></span>
+</header>
+<main>
+  <section id="metrics"></section>
+  <div class="filters">
+    <input id="q" placeholder="Search AWB" size="14">
+    <select id="f_state"><option value="">Any state</option><option>new</option><option>messaged</option><option>replied</option>
+      <option>confirming</option><option>writing</option><option>resolved</option><option>handoff</option><option>closed</option></select>
+    <select id="f_reason"><option value="">Any reason</option><option>CUSTOMER_NOT_REACHABLE</option><option>ADDRESS_ISSUE</option>
+      <option>COD_NOT_READY</option><option>CUSTOMER_REFUSED</option><option>FUTURE_DELIVERY_REQUESTED</option></select>
+    <select id="f_language"><option value="">Any language</option><option>en</option><option>hinglish</option><option>hi</option>
+      <option>ta</option><option>te</option><option>kn</option></select>
+    <select id="f_outcome"><option value="">Any outcome</option><option>reattempt</option><option>address_update</option>
+      <option>prepaid</option><option>rto</option><option>opt_out</option><option>closed_politely</option><option>no_reply</option></select>
+    <label><input id="f_desk" type="checkbox"> Needs desk</label>
+  </div>
+  <div class="cols">
+    <div class="card"><table><thead><tr><th>AWB</th><th>Brand</th><th>Reason</th><th>State</th><th>Outcome</th><th>Lang</th><th>Last activity</th></tr></thead>
+      <tbody id="rows"></tbody></table></div>
+    <div class="card" id="detail"><span class="hint">Pick a case. Only masked text is shown: no names, phones or addresses.</span></div>
+  </div>
+</main>
+<script>
+const $ = (id) => document.getElementById(id);
+let selected = null, timer = null;
+const store = { get: (k) => { try { return sessionStorage.getItem(k) || ""; } catch { return ""; } },
+                set: (k, v) => { try { sessionStorage.setItem(k, v); } catch {} } };
+$("token").value = store.get("token"); $("desk").value = store.get("desk");
+
+function headers() { return { "Authorization": "Bearer " + $("token").value, "X-Desk-User": $("desk").value || "desk",
+                              "Content-Type": "application/json" }; }
+async function api(path, opts = {}) {
+  const r = await fetch("/api/console" + path, { ...opts, headers: headers() });
+  if (!r.ok) { const e = new Error((await r.json().catch(() => ({}))).detail || r.statusText); e.status = r.status; throw e; }
+  return r.json();
+}
+function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
+const when = (iso) => iso ? new Date(iso).toLocaleString([], { month:"short", day:"numeric", hour:"2-digit", minute:"2-digit" }) : "";
+
+async function refresh() {
+  try {
+    const p = new URLSearchParams();
+    for (const k of ["state", "reason", "language", "outcome"]) if ($("f_" + k).value) p.set(k, $("f_" + k).value);
+    if ($("q").value) p.set("q", $("q").value); if ($("f_desk").checked) p.set("needs_desk", "true");
+    const [cases, m] = await Promise.all([api("/cases?" + p), api("/metrics")]);
+    $("status").textContent = "Live · " + new Date().toLocaleTimeString(); $("status").className = "hint";
+    drawMetrics(m); drawRows(cases);
+    if (selected) drawDetail(selected, true);
+  } catch (e) { $("status").textContent = e.status === 401 ? "Wrong token" : e.message; $("status").className = "err"; }
+}
+function drawMetrics(m) {
+  const t = m.minutes_to_resolve, items = [["Contacted", m.contacted], ["Resolved", m.resolved],
+    ["Rescued", m.rescued], ["Rescued %", m.rescued_pct == null ? "–" : m.rescued_pct + "%"],
+    ["With desk", m.with_desk], ["RTO", m.rto], ["Opted out", m.opted_out],
+    ["Time to resolve (median)", t.median == null ? "–" : t.median + " min"], ["p90", t.p90 == null ? "–" : t.p90 + " min"]];
+  $("metrics").replaceChildren(...items.map(([l, v]) => { const d = el("div", "m"); d.append(el("b", "", v), el("span", "", l)); return d; }));
+}
+function drawRows(cases) {
+  $("rows").replaceChildren(...cases.map((c) => {
+    const tr = el("tr", c.case_id === selected ? "sel" : ""); tr.onclick = () => { selected = c.case_id; drawDetail(c.case_id); refresh(); };
+    const st = el("span", "pill " + c.state, c.state + (c.assigned_to ? " · " + c.assigned_to : ""));
+    const cells = [c.awb, c.brand, c.reason_code, st, c.outcome || "", c.language || "", when(c.last_at || c.created_at)];
+    for (const v of cells) { const td = el("td"); v instanceof Node ? td.append(v) : (td.textContent = v); tr.append(td); }
+    return tr;
+  }));
+}
+async function drawDetail(id, quiet) {
+  let d; try { d = await api("/cases/" + id); } catch (e) { if (!quiet) $("detail").textContent = e.message; return; }
+  const box = $("detail"), c = d.case, keep = box.querySelector("textarea")?.value || "";
+  const head = el("h2", "", c.awb + " · " + c.reason_code + " · " + c.state);
+  const convo = el("div"); for (const m of d.messages) {
+    const b = el("div", "msg " + m.sender, m.text ?? "[blocked: " + (m.block_reason || "guard") + "]");
+    const w = el("div", "who", m.sender + " · " + when(m.at)); convo.append(w, b); }
+  const tl = el("div", "tl"); for (const e of d.timeline) tl.append(el("div", "", when(e.at) + " · " + e.kind + " · " + e.what +
+    (Object.keys(e.details).length ? " " + JSON.stringify(e.details) : "")));
+  const mine = $("desk").value || "desk", held = c.assigned_to;
+  const actions = el("div", "row");
+  const take = el("button", "primary", held ? (held === mine ? "You hold this case" : "Held by " + held) : "Take over");
+  take.disabled = !!held; take.onclick = async () => { try { await api("/cases/" + id + "/takeover", { method: "POST" }); drawDetail(id); refresh(); } catch (e) { alert(e.message); } };
+  actions.append(take);
+  const ta = el("textarea"); ta.placeholder = "Note or reply (masked before it is stored)"; ta.value = keep;
+  const send = el("button", "", "Record reply"); send.disabled = held !== mine;
+  send.onclick = async () => { if (!ta.value.trim()) return; try { const r = await api("/cases/" + id + "/reply", { method: "POST", body: JSON.stringify({ text: ta.value }) }); ta.value = ""; $("status").textContent = r.status + " (not pushed to the customer: no outbound channel yet)"; drawDetail(id); } catch (e) { alert(e.message); } };
+  const out = el("select"); for (const o of ["reattempt", "address_update", "prepaid", "rto", "closed_politely", "no_reply"]) out.append(new Option(o, o));
+  const close = el("button", "", "Close case"); close.disabled = held !== mine;
+  close.onclick = async () => { try { await api("/cases/" + id + "/close", { method: "POST", body: JSON.stringify({ outcome: out.value }) }); drawDetail(id); refresh(); } catch (e) { alert(e.message); } };
+  const closeRow = el("div", "row"); closeRow.append(out, close);
+  box.replaceChildren(head, el("div", "hint", "Closing records the result you did by hand in the TMS; it does not write to it."), convo,
+    el("h2", "", "Timeline"), tl, el("h2", "", "Desk"), actions, ta, send, closeRow);
+}
+$("connect").onclick = () => { store.set("token", $("token").value); store.set("desk", $("desk").value);
+  clearInterval(timer); refresh(); timer = setInterval(refresh, 5000); };
+for (const id of ["q", "f_state", "f_reason", "f_language", "f_outcome", "f_desk"]) $(id).addEventListener("input", refresh);
+if ($("token").value) $("connect").click();
+</script>
+</body>
+</html>

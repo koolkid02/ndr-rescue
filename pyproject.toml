@@ -36,6 +36,7 @@ select = ["E", "F", "I", "UP", "B"]
 
 [tool.ruff.lint.per-file-ignores]
 "tests/fixtures/*" = ["E501"]  # long synthetic sentences
+"app/console/router.py" = ["B008"]  # FastAPI Depends() in signatures
 "app/messages/templates.py" = ["E501"]  # one customer-facing sentence per line, easier to review
 
 [tool.mypy]

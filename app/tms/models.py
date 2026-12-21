@@ -52,6 +52,7 @@ class Shipment:
     opted_out: bool
     timeline: tuple[TimelineEntry, ...]
     address: Mapping[str, Any] = field(repr=False, default_factory=dict)  # PII
+    payment_mode: str = ""  # "" when the TMS does not show it on the shipment
 
 
 @dataclass(frozen=True)

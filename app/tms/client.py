@@ -52,6 +52,7 @@ class TmsClient(Protocol):
     def check(self, pincode: str) -> PincodeStatus: ...
     def opt_out(self, awb: str, *, idempotency_key: str) -> bool: ...
     def mark_rto(self, awb: str, *, reason: str, idempotency_key: str) -> None: ...
+    def set_prepaid(self, awb: str, *, idempotency_key: str) -> None: ...
     def update_address(
         self,
         awb: str,
@@ -170,6 +171,12 @@ class HttpTmsClient:
         """Return-to-origin. The sandbox accepts any reason and flips the shipment to RTO_CONFIRMED."""
         self._call("POST", f"/v1/shipments/{awb}/rto", {"reason": reason}, key=idempotency_key, write=True)
 
+    def set_prepaid(self, awb: str, *, idempotency_key: str) -> None:
+        """Switch a cash-on-delivery shipment to prepaid. The TMS sends the payment link, not us."""
+        self._call(
+            "POST", f"/v1/shipments/{awb}/payment-mode", {"mode": "prepaid"}, key=idempotency_key, write=True
+        )
+
     def opt_out(self, awb: str, *, idempotency_key: str) -> bool:
         """True if the TMS now shows the customer as opted out."""
         resp = self._call("POST", f"/v1/shipments/{awb}/opt-out", {}, key=idempotency_key, write=True)
@@ -229,6 +236,7 @@ def _shipment(body: Any) -> Shipment:
         opted_out=bool(body.get("opted_out", False)),
         timeline=entries,
         address=body.get("address") or {},
+        payment_mode=str(body.get("payment_mode") or ""),
     )
 
 

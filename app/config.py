@@ -14,6 +14,7 @@ class Settings:
     # hold until a restart, so set it in any real deployment.
     phone_hash_key: str = ""
     db_path: str = ":memory:"
+    console_token: str = field(default="", repr=False)  # empty: the desk console is switched off
     raw_retention_days: int = 30  # to agree with Dellivery
     recover_interval_seconds: float = 60.0  # how often unsettled TMS writes are retried; 0 turns it off
     # the intent classifier: provider "none" (rules only) or "gemini"
@@ -42,6 +43,7 @@ class Settings:
             tms_base_url=e.get("TMS_BASE_URL", cls.tms_base_url),
             phone_hash_key=e.get("PHONE_HASH_KEY", ""),
             db_path=e.get("DB_PATH", ":memory:"),
+            console_token=e.get("CONSOLE_TOKEN", ""),
             raw_retention_days=int(e.get("RAW_TEXT_RETENTION_DAYS", "30")),
             recover_interval_seconds=float(e.get("RECOVER_INTERVAL_SECONDS", "60")),
             llm_provider=e.get("LLM_PROVIDER", "none").lower(),

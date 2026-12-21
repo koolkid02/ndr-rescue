@@ -16,6 +16,7 @@ from app.agent.ports import PincodeChecker, PincodeStatus
 from app.agent.resolve.address import AddressParts, extract_address
 from app.agent.resolve.dates import DateResolution, resolve_date
 from app.agent.resolve.intent import detect_confirmation, detect_opt_out
+from app.agent.resolve.payment import Payment, detect_payment
 from app.agent.resolve.slots import resolve_slot
 from app.agent.resolve.types import Confirmation, OptOut, Slot, Unknown
 
@@ -43,6 +44,7 @@ class SafeFields:
     has_house_number: bool
     has_landmark: bool
     has_city: bool
+    payment: Payment = "none"
 
 
 @dataclass(frozen=True)
@@ -81,6 +83,7 @@ def resolve(text: str, today: date, pincodes: PincodeChecker | None = None) -> R
         d = DateResolution("unknown", "DATE-CHATTER-01", "off_topic_question")
     opt, opt_rule = detect_opt_out(text)
     conf, conf_rule = detect_confirmation(text)
+    pay, pay_rule = detect_payment(text)
     addr = extract_address(text)
 
     pin: PincodeState
@@ -100,6 +103,7 @@ def resolve(text: str, today: date, pincodes: PincodeChecker | None = None) -> R
         ResolveDecision("slot", s.rule_id, s.reason),
         ResolveDecision("opt_out", opt_rule, opt),
         ResolveDecision("confirmation", conf_rule, conf),
+        ResolveDecision("payment", pay_rule, pay),
         ResolveDecision("pincode", "ADDR-PIN-STATUS-01", pin),
         *(ResolveDecision("address", r, "ok") for r in addr.rule_ids),
     ]
@@ -113,6 +117,7 @@ def resolve(text: str, today: date, pincodes: PincodeChecker | None = None) -> R
             has_house_number=addr.has_house_number,
             has_landmark=addr.parts.landmark is not None,
             has_city=addr.parts.city is not None,
+            payment=pay,
         ),
         addr.parts,
         tuple(decisions),

@@ -123,6 +123,7 @@ class FakeTms:
             else "optout" if req.method == "POST" and parts[-1] == "opt-out"
             else "address" if req.method == "POST" and parts[-1] == "address"
             else "rto" if req.method == "POST" and parts[-1] == "rto"
+            else "payment" if req.method == "POST" and parts[-1] == "payment-mode"
             else "shipment" if parts[:2] == ["v1", "shipments"]
             else "pincode" if parts[:2] == ["v1", "pincodes"]
             else "ndr"
@@ -173,7 +174,36 @@ class FakeTms:
             return self._address(awb, req)
         if route == "rto":
             return self._rto(awb, req)
+        if route == "payment":
+            return self._payment(awb, req)
         return self._reattempt(awb, req)
+
+    def prepaid_switches(self, awb: str) -> int:
+        return sum(1 for e in self.shipments[awb]["timeline"] if e["event"] == "PAYMENT_MODE_CHANGED")
+
+    def _payment(self, awb: str, req: Request) -> Response:
+        """As probed on the real sandbox: PREPAID_PENDING and a payment_link; same key replays."""
+        key = req.headers.get("Idempotency-Key")
+        if key and key in self._idem:
+            return Response(200, {}, self._idem[key])
+        if (req.json or {}).get("mode") != "prepaid":
+            return _err(422, "BAD_MODE", "mode must be prepaid")
+        ship = self.shipments[awb]
+        self._n += 1
+        ship["payment_mode"] = "PREPAID_PENDING"  # as the real sandbox: pending until paid
+        ship["timeline"].append(
+            {"at": f"t{self._n}", "event": "PAYMENT_MODE_CHANGED", "detail": "PREPAID_PENDING"}
+        )
+        answer = {
+            "awb": awb, "status": ship["status"], "next_attempt": ship["next_attempt"],
+            "payment_mode": "PREPAID_PENDING", "payment_link": f"https://pay.example/{awb}",
+            "opted_out": ship["opted_out"],
+        }  # fmt: skip
+        if key:
+            self._idem[key] = answer
+        if self.after_apply:
+            self.after_apply(awb)
+        return Response(200, {}, answer)
 
     def _rto(self, awb: str, req: Request) -> Response:
         key = req.headers.get("Idempotency-Key")

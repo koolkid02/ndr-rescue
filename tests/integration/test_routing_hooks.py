@@ -39,7 +39,8 @@ def _into(env: Env, state: str) -> str:
         env.say(cid, "kal shaam")
         env.say(cid, "haan")
     elif state == "handoff":
-        env.say(cid, "ok")  # a case with no tool yet (COD_NOT_READY): the desk
+        for _ in range(3):  # nothing usable three times on a no-cash case: the desk takes over
+            env.say(cid, "ok")
         assert env.app.state.conn.execute("SELECT COUNT(*) FROM handoffs").fetchone() == (1,)  # really there
     elif state == "writing":
         env.say(cid, "kal shaam")
@@ -213,10 +214,8 @@ def test_a_bare_ok_follows_the_reason_to_its_default_tool() -> None:
     )  # the opening asked "is this your address?": ok = yes
     e = Env(lang="en", reason="COD_NOT_READY")
     c = e.start()["conversation_id"]
-    e.say(c, "ok")
-    assert [r[0] for r in e.app.state.conn.execute("SELECT reason FROM handoffs")] == [
-        "tool_not_built:payment_mode"
-    ]
+    assert "pay online" in e.say(c, "ok")[0]  # the payment tool exists: it offers online or another slot
+    assert list(e.app.state.conn.execute("SELECT reason FROM handoffs")) == []
     r = Env(
         lang="en", reason="CUSTOMER_REFUSED"
     )  # the refusal tool exists: it asks why and offers the options

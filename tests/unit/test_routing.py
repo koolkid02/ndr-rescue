@@ -158,7 +158,7 @@ class TestIntentBeatsReason:
         assert (a.kind, a.day, a.slot) == ("propose", TUE, "evening")
 
     def test_claims_for_tools_not_built_yet_go_to_the_desk_and_name_the_tool(self) -> None:
-        assert decide_text("ok", reason="COD_NOT_READY").why == "tool_not_built:payment_mode"
+        assert decide_text("ok", reason="COD_NOT_READY").kind == "offer_prepaid"  # built since
         assert decide_text("ok", reason="CUSTOMER_REFUSED").kind == "offer_options"  # the RTO tool exists now
 
     def test_an_address_claim_enters_the_address_flow_not_the_desk(self) -> None:
@@ -169,19 +169,12 @@ class TestIntentBeatsReason:
         assert decide_text("ok", reason="ADDRESS_ISSUE").kind == "confirm_address"
 
     def test_the_registry_says_exactly_which_tools_exist(self) -> None:
-        assert BUILT == {Tool.OPT_OUT, Tool.RESCHEDULE, Tool.ADDRESS_UPDATE, Tool.RTO}
+        assert BUILT == {Tool.OPT_OUT, Tool.RESCHEDULE, Tool.ADDRESS_UPDATE, Tool.RTO, Tool.PAYMENT_MODE}
 
 
 class TestClaimsWeCannotRecogniseYet:
     """Intents with no classifier yet. Each is the right tool once one exists; today they fall to the
     reason's default. Strict xfail: these start failing loudly the day a classifier is added."""
-
-    @pytest.mark.xfail(reason="no payment-intent classifier yet", strict=True)
-    @pytest.mark.parametrize(
-        "text", ["cash nahi hai abhi", "I will pay online", "UPI se pay kar dunga", "பணம் இல்லை"]
-    )
-    def test_cant_pay_cash_routes_to_payment_mode(self, text: str) -> None:
-        assert route_text(text, "CUSTOMER_NOT_REACHABLE").tool is Tool.PAYMENT_MODE
 
     @pytest.mark.xfail(reason="no refusal-intent classifier yet", strict=True)
     @pytest.mark.parametrize(
@@ -208,3 +201,40 @@ class TestClaimsWeCannotRecogniseYet:
     )
     def test_abuse_and_off_topic_are_their_own_claims(self, text: str, claim: str) -> None:
         assert route_text(text, "CUSTOMER_NOT_REACHABLE").claim == claim
+
+
+class TestPrepaid:
+    """no cash -> offer; online chosen -> confirm; yes -> write. Nothing is written before the yes."""
+
+    def test_no_cash_offers_online_or_another_slot(self) -> None:
+        a = decide_text("cash nahi hai", reason="CUSTOMER_NOT_REACHABLE")
+        assert (a.kind, a.why) == ("offer_prepaid", "no_cash")
+
+    def test_choosing_online_asks_for_a_confirmation_it_does_not_write(self) -> None:
+        a = decide_text("UPI se kar dunga", reason="COD_NOT_READY", pay_stage="offer")
+        assert (a.kind, a.why) == ("propose_prepaid", "chose_online")
+
+    def test_a_claim_outside_the_offer_also_asks_first(self) -> None:
+        assert decide_text("I will pay online", reason="CUSTOMER_NOT_REACHABLE").kind == "propose_prepaid"
+
+    def test_only_a_yes_to_the_question_writes(self) -> None:
+        assert decide_text("yes", pay_stage="confirm").kind == "pay_write"
+        assert decide_text("UPI", pay_stage="confirm").kind == "propose_prepaid"  # a word is not a yes
+        assert decide_text("no", pay_stage="confirm").why == "declined_prepaid"
+
+    def test_naming_a_day_instead_leaves_the_prepaid_flow(self) -> None:
+        a = decide_text("kal shaam", reason="COD_NOT_READY", pay_stage="offer")
+        assert (a.kind, a.day, a.slot) == ("propose", TUE, "evening")
+
+    def test_no_cash_with_a_day_is_a_booking(self) -> None:
+        assert decide_text("cash nahi hai, kal shaam aana").kind == "propose"
+
+    def test_after_prepaid_only_the_day_is_left(self) -> None:
+        assert decide_text("cash nahi", prepaid_done=True).kind == "clarify"
+
+    def test_an_unfinished_write_resumes_before_anything_else(self) -> None:
+        assert decide_text("hello", pay_stage="writing").kind == "pay_write"
+
+    def test_stop_beats_the_prepaid_flow_and_asking_again_ends_at_the_desk(self) -> None:
+        assert decide_text("stop", pay_stage="confirm").kind == "opt_out"
+        assert decide_text("hmm", pay_stage="offer", unclear=2).kind == "handoff"

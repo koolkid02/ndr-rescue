@@ -1,0 +1,131 @@
+"""Read side of the desk console. Everything returned is safe to show: AWB, masked text, rule names.
+
+Customer names, phones, addresses and raw text are in pii_ tables and are never selected here.
+"""
+
+from __future__ import annotations
+
+import json
+import sqlite3
+from datetime import datetime
+from statistics import median
+from typing import Any
+
+RESCUED = ("reattempt", "address_update", "prepaid")
+_LIST_SQL = """
+SELECT k.id, n.shipment_awb, s.brand, n.reason_code, n.attempt_no, k.state, k.outcome, k.language,
+       k.created_at, k.resolved_at,
+       (SELECT MAX(created_at) FROM messages m WHERE m.case_id = k.id) AS last_at,
+       (SELECT reason FROM handoffs h WHERE h.case_id = k.id AND h.closed_at IS NULL
+         ORDER BY created_at DESC LIMIT 1) AS handoff_reason,
+       (SELECT assigned_to FROM handoffs h WHERE h.case_id = k.id AND h.closed_at IS NULL
+         ORDER BY created_at DESC LIMIT 1) AS assigned_to
+FROM cases k JOIN ndr_events n ON n.ndr_id = k.ndr_id JOIN shipments s ON s.awb = n.shipment_awb
+"""
+_COLS = ("case_id", "awb", "brand", "reason_code", "attempt_no", "state", "outcome", "language",
+         "created_at", "resolved_at", "last_at", "handoff_reason", "assigned_to")  # fmt: skip
+
+
+def list_cases(conn: sqlite3.Connection, *, state: str | None = None, reason: str | None = None,
+               language: str | None = None, outcome: str | None = None, needs_desk: bool = False,
+               q: str | None = None, limit: int = 100, offset: int = 0) -> list[dict[str, Any]]:  # fmt: skip
+    where: list[str] = []
+    args: list[Any] = []
+    for sql, value in (("k.state = ?", state), ("n.reason_code = ?", reason),
+                       ("k.language = ?", language), ("k.outcome = ?", outcome)):  # fmt: skip
+        if value:
+            where.append(sql)
+            args.append(value)
+    if needs_desk:
+        where.append("k.state = 'handoff'")
+    if q:
+        where.append("(n.shipment_awb LIKE ? OR k.id LIKE ?)")
+        args += [f"%{q}%", f"%{q}%"]
+    sql = _LIST_SQL + (" WHERE " + " AND ".join(where) if where else "")
+    sql += " ORDER BY COALESCE(last_at, k.created_at) DESC LIMIT ? OFFSET ?"
+    rows = conn.execute(sql, (*args, min(limit, 500), max(offset, 0))).fetchall()
+    return [dict(zip(_COLS, r, strict=True)) for r in rows]
+
+
+def case_summary(conn: sqlite3.Connection, case_id: str) -> dict[str, Any] | None:
+    row = conn.execute(_LIST_SQL + " WHERE k.id = ?", (case_id,)).fetchone()
+    return dict(zip(_COLS, row, strict=True)) if row else None
+
+
+def messages(conn: sqlite3.Connection, case_id: str) -> list[dict[str, Any]]:
+    rows = conn.execute(
+        "SELECT sender, masked_text, guard_status, block_reason, language, created_at FROM messages"
+        " WHERE case_id = ? ORDER BY created_at, rowid",
+        (case_id,),
+    ).fetchall()
+    return [
+        {
+            "sender": r[0],
+            "text": r[1],
+            "guard_status": r[2],
+            "block_reason": r[3],
+            "language": r[4],
+            "at": r[5],
+        }
+        for r in rows
+    ]
+
+
+def timeline(conn: sqlite3.Connection, case_id: str) -> list[dict[str, Any]]:
+    """Every event of the case in time order: agent steps, TMS writes and handoffs."""
+    events: list[dict[str, Any]] = []
+    for node, decision, details, at in conn.execute(
+        "SELECT node, decision, safe_details_json, created_at FROM audit_events WHERE case_id = ?", (case_id,)
+    ):
+        events.append({"at": at, "kind": node, "what": decision, "details": json.loads(details or "{}")})
+    for action, status, attempts, err, key, at in conn.execute(
+        "SELECT action, status, attempts, last_error_code, idempotency_key, created_at FROM tms_writes"
+        " WHERE case_id = ?", (case_id,)
+    ):  # fmt: skip
+        events.append({"at": at, "kind": "tms_write", "what": f"{action}: {status}",
+                       "details": {"attempts": attempts, "error": err, "key": key[:8]}})  # fmt: skip
+    for reason, assigned, at, closed in conn.execute(
+        "SELECT reason, assigned_to, created_at, closed_at FROM handoffs WHERE case_id = ?", (case_id,)
+    ):
+        events.append({"at": at, "kind": "handoff", "what": reason, "details": {"assigned_to": assigned}})
+        if closed:
+            events.append({"at": closed, "kind": "handoff", "what": "closed", "details": {}})
+    return sorted(events, key=lambda e: e["at"])
+
+
+def _minutes(a: str, b: str) -> float:
+    return (datetime.fromisoformat(b) - datetime.fromisoformat(a)).total_seconds() / 60
+
+
+def metrics(conn: sqlite3.Connection) -> dict[str, Any]:
+    """contacted: cases we sent a first message to. rescued: ended in a re-attempt, address fix or prepaid."""
+    rows = conn.execute(
+        "SELECT k.state, k.outcome, n.reason_code, k.created_at, k.resolved_at FROM cases k"
+        " JOIN ndr_events n ON n.ndr_id = k.ndr_id WHERE k.state <> 'new'"
+    ).fetchall()
+    contacted = len(rows)
+    rescued = [r for r in rows if r[1] in RESCUED]
+    times = sorted(_minutes(r[3], r[4]) for r in rescued if r[4])
+    by_outcome: dict[str, int] = {}
+    by_reason: dict[str, dict[str, int]] = {}
+    for _state, outcome, reason, _, _ in rows:
+        by_outcome[outcome or "open"] = by_outcome.get(outcome or "open", 0) + 1
+        b = by_reason.setdefault(reason, {"contacted": 0, "rescued": 0})
+        b["contacted"] += 1
+        b["rescued"] += outcome in RESCUED
+    return {
+        "contacted": contacted,
+        "resolved": sum(1 for r in rows if r[0] == "resolved"),
+        "rescued": len(rescued),
+        "rescued_pct": round(100 * len(rescued) / contacted, 1) if contacted else None,
+        "with_desk": sum(1 for r in rows if r[0] == "handoff"),
+        "opted_out": by_outcome.get("opt_out", 0),
+        "rto": by_outcome.get("rto", 0),
+        "minutes_to_resolve": {
+            "median": round(median(times), 1) if times else None,
+            "p90": round(times[int(0.9 * (len(times) - 1))], 1) if times else None,
+            "n": len(times),
+        },
+        "by_outcome": by_outcome,
+        "by_reason": by_reason,
+    }

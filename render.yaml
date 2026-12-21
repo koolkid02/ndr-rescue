@@ -1,0 +1,22 @@
+# Render Blueprint: one container, one persistent disk for SQLite (a disk needs a paid instance type).
+services:
+  - type: web
+    name: ndr-rescue
+    runtime: docker
+    plan: starter
+    healthCheckPath: /health
+    disk:
+      name: ndr-data
+      mountPath: /data
+      sizeGB: 1
+    envVars:
+      - key: DB_PATH
+        value: /data/ndr.db
+      - key: EVAL_HOOKS_ENABLED
+        value: "true"          # test deployment only
+      - key: PHONE_HASH_KEY
+        generateValue: true
+      - key: TMS_BASE_URL
+        value: https://d2fx6o52qv8n2b.cloudfront.net
+      - key: LLM_PROVIDER
+        value: none            # set gemini plus GEMINI_API_KEY (a paid key) in the dashboard to enable it

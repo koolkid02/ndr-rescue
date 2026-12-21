@@ -18,7 +18,7 @@ from langgraph.graph import END, START, StateGraph
 from app.agent import address_actions
 from app.agent.address_flow import AddressView
 from app.agent.conversation import Conversation
-from app.agent.decide import Action, Booked, decide
+from app.agent.decide import REPEATS, Action, Booked, decide
 from app.agent.resolve.dates import today_ist
 from app.agent.resolve.resolver import SafeFields, resolve
 from app.agent.routing import address_claim, route
@@ -29,6 +29,7 @@ from app.messages.templates import fmt_date, render
 from app.privacy.masker import mask_turn
 from app.privacy.model_gate import Purpose, address_detected, customer_text_for_model
 from app.privacy.safe_text import GuardBlocked, SafeText
+from app.tms.errors import TmsError
 
 log = logging.getLogger("ndr.agent")
 
@@ -147,6 +148,7 @@ def build_graph(rt: Runtime) -> Any:
         in_flow = (
             conv.addr_stage in address_actions.ADDRESS_STAGES
             or conv.rto_stage != "none"
+            or conv.pay_stage != "none"
             or conv.stage in ("confirming", "writing")
         )
         if decided.claim != "none" or in_flow or f.confirmation != "unknown":
@@ -189,7 +191,7 @@ def build_graph(rt: Runtime) -> Any:
     def act(state: TurnState) -> dict[str, Any]:
         conv, a = conv_of(state), state["action"]
         keys: list[tuple[str, dict[str, str]]] = []
-        if a.kind != "clarify":
+        if a.kind not in REPEATS:
             conv.unclear = 0
         match a.kind:
             case "opt_out":
@@ -214,14 +216,19 @@ def build_graph(rt: Runtime) -> Any:
                 keys.append(("ask_day", {}))
             case "ask_when":
                 conv.proposal, conv.partial_day, conv.partial_slot = None, None, None
+                conv.pay_stage = "none"
                 conv.stage = "booked" if conv.booked else "asking"
                 keys.append(("ask_when", {}))
             case "invalid_date":
                 conv.partial_day = None
                 keys.append(("invalid_date", {}))
-            case "clarify":
-                conv.unclear += 1
-                keys.append(("clarify", {}))
+            case "clarify" | "offer_prepaid" | "propose_prepaid":
+                conv.unclear += a.why == "no_usable_details"  # asked again because nothing usable came back
+                if a.kind != "clarify":
+                    conv.pay_stage = "offer" if a.kind == "offer_prepaid" else "confirm"
+                keys.append((a.kind, {}))
+            case "pay_write":
+                keys += _pay_write(rt, conv, state)
             case "ack_booked":
                 if conv.booked:
                     keys.append(("done", {"date": fmt_date(conv.booked.day), "slot": conv.booked.slot}))
@@ -249,6 +256,8 @@ def build_graph(rt: Runtime) -> Any:
                 pass
         if a.kind in ("propose", "ask_slot", "ask_day", "write") and conv.rto_stage == "confirm":
             conv.rto_stage = "none"  # they chose another day over the return
+        if a.kind in ("propose", "ask_slot", "ask_day", "write") and conv.pay_stage in ("offer", "confirm"):
+            conv.pay_stage = "none"  # they chose another day over paying online
         return {"reply_keys": keys}
 
     # ------------------------------------------------------------------ reply
@@ -353,6 +362,33 @@ def _rto_write(rt: Runtime, conv: Conversation) -> list[tuple[str, dict[str, str
         handoff(rt, conv, out.reason if out.status == "handoff" else f"tms_{out.reason}")
         return [("handoff_change" if out.status == "handoff" else "handoff", {})]
     return [("checking", {})]  # unknown: stays "writing" and is settled on the next message
+
+
+def _pay_write(rt: Runtime, conv: Conversation, state: TurnState) -> list[tuple[str, dict[str, str]]]:
+    """Switch to prepaid (the TMS sends the link), then read the shipment: a slot already on it means we are
+    done, none means ask for a day and book it as a second, separate write."""
+    conv.pay_stage = "writing"
+    out = conv.pay_writer.switch(conv.case_id, conv.ndr_id, conv.awb)
+    db.audit(rt.conn, conv.case_id, state["trace_id"], "act", "pay_write",
+             {"status": out.status, "reason": out.reason}, rt.clock())  # fmt: skip
+    if out.status == "failed" or out.status == "handoff":
+        conv.pay_stage = "none"
+        handoff(rt, conv, out.reason if out.status == "handoff" else f"tms_{out.reason}")
+        return [("handoff_change" if out.status == "handoff" else "handoff", {})]
+    if out.status != "succeeded":
+        return [("checking", {})]  # unknown: stays "writing" and is settled on the next message
+    conv.pay_stage, conv.prepaid_done, conv.proposal = "none", True, None
+    try:
+        nxt = conv.client.get_shipment(conv.awb).next_attempt
+    except TmsError:
+        nxt = None  # cannot tell: ask for a day; booking the same slot again is harmless (same key)
+    if nxt is None:
+        conv.stage = "asking"
+        db.set_case(rt.conn, conv.case_id, "replied")
+        return [("pay_done_ask_when", {})]
+    conv.booked, conv.stage = Booked(nxt.date, nxt.slot), "booked"
+    db.set_case(rt.conn, conv.case_id, "resolved", outcome="prepaid", resolved_at=rt.clock())
+    return [("pay_done_booked", {"date": fmt_date(nxt.date), "slot": nxt.slot})]
 
 
 def _settle(rt: Runtime, conv: Conversation) -> None:

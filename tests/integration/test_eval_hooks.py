@@ -233,11 +233,11 @@ def test_a_customer_who_opted_out_stays_blocked_on_a_second_start(env: Env) -> N
 # ------------------------------------------------------------------ not in this slice, and unclear input
 
 
-def test_reasons_without_a_tool_yet_open_politely_and_hand_the_reply_to_the_desk() -> None:
-    e = Env(lang="en", reason="COD_NOT_READY")  # the payment tool is not built yet
+def test_a_bare_ok_on_a_no_cash_case_asks_again_and_writes_nothing() -> None:
+    e = Env(lang="en", reason="COD_NOT_READY")
     cid = e.start()["conversation_id"]
-    assert "Our NDR team" in e.say(cid, "ok")[0]
-    assert e.fake.posts() == []
+    assert "pay online" in e.say(cid, "ok")[0]
+    assert e.fake.posts() == [] and e.fake.posts("payment") == []
 
 
 def test_unclear_messages_are_asked_again_then_handed_over(env: Env) -> None:

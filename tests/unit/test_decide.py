@@ -86,7 +86,7 @@ def test_other_reasons_and_unclear_messages_go_to_the_desk() -> None:
     assert (
         act("ok", reason_code="ADDRESS_ISSUE", address_ok=False).kind == "confirm_address"
     )  # no claim: the reason decides
-    assert act("ok", reason_code="COD_NOT_READY").kind == "handoff"  # that tool is not built yet
+    assert act("ok", reason_code="COD_NOT_READY").kind == "offer_prepaid"  # no claim: the reason decides
     assert act("blah").kind == "clarify"
     assert act("blah", unclear=2).kind == "handoff"
 

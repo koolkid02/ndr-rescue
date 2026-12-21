@@ -328,3 +328,44 @@ def add_llm_call(
          res.cost_paise, res.latency_ms, _call_status(res), _iso(now)),
     )  # fmt: skip
     conn.commit()
+
+
+# ---------------------------------------------------------------------- desk (console) actions
+
+
+def claim_handoff(conn: sqlite3.Connection, case_id: str, desk: str, now: datetime) -> bool:
+    """Assign the open handoff to a desk user, opening one if needed. False if someone else holds it."""
+    row = conn.execute(
+        "SELECT id, assigned_to FROM handoffs WHERE case_id = ? AND closed_at IS NULL"
+        " ORDER BY created_at DESC",
+        (case_id,),
+    ).fetchone()
+    if row is None:
+        add_handoff(conn, case_id, "desk_takeover", now)
+        row = conn.execute(
+            "SELECT id, assigned_to FROM handoffs WHERE case_id = ? AND closed_at IS NULL", (case_id,)
+        ).fetchone()
+    if row[1] not in (None, desk):
+        return False
+    conn.execute("UPDATE handoffs SET assigned_to = ? WHERE id = ?", (desk, row[0]))
+    conn.commit()
+    return True
+
+
+def add_desk_message(conn: sqlite3.Connection, case_id: str, masked: str | None, block_reason: str | None,
+                     now: datetime) -> None:  # fmt: skip
+    """A desk reply. Only the masked text is kept; a blocked one keeps no text at all."""
+    conn.execute(
+        "INSERT INTO messages (id, case_id, sender, masked_text, guard_status, block_reason, created_at)"
+        " VALUES (?, ?, 'desk', ?, ?, ?, ?)",
+        (str(uuid.uuid4()), case_id, masked, "cleared" if masked is not None else "blocked", block_reason,
+         _iso(now)),
+    )  # fmt: skip
+    conn.commit()
+
+
+def close_handoffs(conn: sqlite3.Connection, case_id: str, now: datetime) -> None:
+    conn.execute(
+        "UPDATE handoffs SET closed_at = ? WHERE case_id = ? AND closed_at IS NULL", (_iso(now), case_id)
+    )
+    conn.commit()

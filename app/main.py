@@ -12,6 +12,7 @@ from fastapi import FastAPI
 from app.agent.service import ConversationService
 from app.chat import eval_hooks
 from app.config import Settings
+from app.console import router as console
 from app.db.migrate import apply_migrations, connect
 from app.llm.gemini import GeminiClassifier
 from app.llm.guarded import GuardedClassifier
@@ -88,6 +89,7 @@ def create_app(
         return {"status": "ok"}
 
     eval_hooks.install(app, settings, service)
+    console.install(app, settings, service)
     return app
 
 

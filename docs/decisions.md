@@ -178,3 +178,18 @@ The pin cuts bad pincodes and typing, so the loop guard rarely fires; it does no
 - **Thinking.** Google's docs: Gemini 3.x uses `thinkingLevel` (minimal, low, medium, high), and minimal is
   already the Flash-Lite default; `thinkingBudget: 0` is the 2.5-era switch. So thinking is probably not
   the source of the 1.1 s to 1.5 s+ latency seen. LLM_THINKING_LEVEL is opt-in for that family.
+
+## D16: Prepaid switch (payment-mode)
+- Flow: no cash -> offer (pay online via the TMS link, or another slot) -> customer picks online -> we ask
+  "switch to prepaid? YES" -> only a yes writes `payment-mode {"mode":"prepaid"}` -> read the shipment: a
+  `next_attempt` on it ends the case (outcome `prepaid`); none means ask day and slot and book it as a second
+  write with its own key. A word like "UPI" is a choice, never the confirmation.
+- We never ask for a UPI ID, never say a payment arrived, never mention discounts. The TMS sends the link.
+- `COD_NOT_READY` now opens with `open_cod` (online or another slot). Detection is local (`resolve/payment.py`).
+- PROBED on the real sandbox (2026-12-22): the write answers 200 with `payment_mode: PREPAID_PENDING` (not
+  PREPAID), a `payment_link`, `next_attempt: null` on a fresh NDR; the same key replays and a new key gives
+  the same result; any mode other than `prepaid` is 422 BAD_MODE (no way back to COD); a re-attempt after
+  prepaid is accepted. The first GET of the shipment after the write returned 500 once: so a 2xx on the write
+  is accepted even when the read-back fails, and a failed read only means we ask for the day. We verify with
+  `startswith("prepaid")`. We never repeat the payment_link to a model; whether to show it to the customer
+  is the open question about how the link reaches them.

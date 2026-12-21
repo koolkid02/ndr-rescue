@@ -4,7 +4,7 @@ NDR rescue pilot for Dellivery (India AI Open, Round 2). Deadline **27 Dec 2026*
 Repo: https://github.com/koolkid02/ndr-rescue (public). Rules: `docs/CLAUDE.md`. Choices and trade-offs:
 `docs/decisions.md` (D1 to D15). Data model: `docs/schema.dbml`. LLM plan: `docs/llm-intent-plan.md`.
 
-State when this was written: **979 tests pass, 37 are known failures (strict xfail), ruff and mypy
+State when this was written: **1112 tests pass, 33 are known failures (strict xfail), ruff and mypy
 --strict are clean.** The rules-only intent baseline is 65.9% on the samples. The live Gemini run did not
 yet give usable numbers (see "Pending fixes").
 
@@ -48,11 +48,19 @@ Output is aggregates and conversation IDs only, saved to `evals/results/` (gitig
 - **LLM intent layer (`app/llm`)**: Gemini adapter behind an interface; short timeout; confidence floor; circuit
   breaker; rules fallback; every call logged to `llm_calls`. It can escalate a possible STOP to the desk but
   never decide one. Built and unit-tested against a fake; **not yet working live** (see below).
+- **Prepaid (D16)**: `app/tms/payment_writes.py`, `app/agent/resolve/payment.py`; built against the fake TMS. The real
+  sandbox response shape is NOT yet probed (script run by the user, `payment_mode` on the shipment is assumed).
+- **Ops console (M5)**: `app/console/` (`queries.py`, `router.py`, `page.html`); `/console` page and `/api/console/*`
+  behind `CONSOLE_TOKEN` (off when empty). Live list with filters, conversation (masked text only), timeline of
+  audit events, TMS writes and handoffs, takeover (agent goes silent), masked desk replies, close, metrics.
+  Desk replies are recorded but not delivered: there is no outbound channel yet.
+- **Deploy**: `Dockerfile` builds and passes `/health` locally. `render.yaml` is ready. Railway refused a new
+  project (free plan limit), so nothing is deployed; the host needs a paid instance because of the SQLite disk.
 - **Data**: SQLite migration `0001_initial` (matches `docs/schema.dbml`, checked by a test).
 
 ## What is not built
-Prepaid / payment-mode tool; abuse and off-topic handling beyond a desk handoff; the 30-minute reminder;
-the ops console (M5) and metrics; WhatsApp location pins (and whether Twilio delivers them is unchecked);
+Abuse and off-topic handling beyond a desk handoff; the 30-minute reminder;
+an outbound channel for desk replies; WhatsApp location pins (and whether Twilio delivers them is unchecked);
 `docs/discovery.md` (M1); a Dockerfile, health check beyond `/health`, runbook; per-brand config; Telugu and
 Kannada replies (they fall back to English); a model for writing replies.
 

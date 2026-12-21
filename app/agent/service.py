@@ -19,11 +19,14 @@ from app.config import Settings
 from app.db import conversations as db
 from app.llm.intent import IntentClassifier
 from app.messages.templates import render
+from app.privacy.masker import mask_turn
+from app.privacy.safe_text import GuardBlocked
 from app.privacy.scripts import Lang
 from app.tms.address_writes import AddressWriter
 from app.tms.client import HttpTmsClient
 from app.tms.errors import TmsError, TmsNotFound
 from app.tms.models import Transport
+from app.tms.payment_writes import PaymentWriter
 from app.tms.ratelimit import RateLimiter
 from app.tms.rto_writes import RtoWriter
 from app.tms.writes import OptOutWriter, RescheduleWriter
@@ -35,6 +38,7 @@ _OPENINGS = {
     "FUTURE_DELIVERY_REQUESTED": "open_future",
     "ADDRESS_ISSUE": "open_address",
     "CUSTOMER_REFUSED": "open_refused",
+    "COD_NOT_READY": "open_cod",
 }
 _KNOWN_LANGS = ("en", "hinglish", "hi", "ta", "te", "kn")
 
@@ -87,6 +91,7 @@ class ConversationService:
                 known.optout = OptOutWriter(client, conn)
                 known.addr_writer = AddressWriter(client, conn, now=self._rt.clock)
                 known.rto_writer = RtoWriter(client, conn)
+                known.pay_writer = PaymentWriter(client, conn)
                 return case_id, self._opening(known) if known.stage == "asking" else []
 
             lang: Lang | None = ndr.preferred_language if ndr.preferred_language in _KNOWN_LANGS else None  # type: ignore[assignment]
@@ -97,13 +102,15 @@ class ConversationService:
                 writer=RescheduleWriter(client, conn, now=self._rt.clock),
                 optout=OptOutWriter(client, conn), language=lang, amount=ndr.cod_amount or 0,
                 addr_writer=AddressWriter(client, conn, now=self._rt.clock),
-                rto_writer=RtoWriter(client, conn),
+                rto_writer=RtoWriter(client, conn), pay_writer=PaymentWriter(client, conn),
             )  # fmt: skip
             if ndr.reason_code == "ADDRESS_ISSUE":  # confirm the address on file before booking
                 conv.address_ok, conv.addr_stage = False, "confirm_file"
                 conv.needs = needs_from_remark(ndr.courier_remark)
             else:
                 conv.needs = frozenset(DEFAULT_NEEDS)
+            if ndr.reason_code == "COD_NOT_READY":
+                conv.pay_stage = "offer"  # the opening asks: pay online, or another slot?
             self._rt.conversations[case_id] = conv
             if db.opted_out(conn, phash) or self._shipment_opted_out(client, ndr.awb):
                 db.add_opt_out(conn, phash, case_id, now)
@@ -168,3 +175,66 @@ class ConversationService:
                 conv.optout.recover()
                 conv.addr_writer.recover()
                 conv.rto_writer.recover()
+                conv.pay_writer.recover()
+
+    # ------------------------------------------------------------------ desk actions (the console)
+
+    def _case_exists(self, case_id: str) -> bool:
+        return self._rt.conn.execute("SELECT 1 FROM cases WHERE id = ?", (case_id,)).fetchone() is not None
+
+    def _desk_audit(self, case_id: str, decision: str, details: dict[str, object]) -> None:
+        db.audit(self._rt.conn, case_id, str(uuid.uuid4()), "desk", decision, details, self._rt.clock())
+
+    def takeover(self, case_id: str, desk: str) -> bool:
+        """The desk takes the case: the agent stops answering at once. False if another desk user holds it."""
+        with self._lock:
+            if not self._case_exists(case_id):
+                raise ConversationNotFound
+            if not db.claim_handoff(self._rt.conn, case_id, desk, self._rt.clock()):
+                return False
+            conv = self._rt.conversations.get(case_id)
+            if conv is not None and conv.stage != "opted_out":
+                conv.stage, conv.proposal, conv.pending = "handoff", None, None
+            db.set_case(self._rt.conn, case_id, "handoff")
+            db.audit(
+                self._rt.conn, case_id, str(uuid.uuid4()), "desk", "takeover", {"by": desk}, self._rt.clock()
+            )
+            return True
+
+    def desk_reply(self, case_id: str, text: str, desk: str) -> str:
+        """Record a desk message (masked, like every message). Returns "recorded" or "blocked"."""
+        with self._lock:
+            if not self._case_exists(case_id):
+                raise ConversationNotFound
+            name = db.customer_name(self._rt.conn, case_id)
+            try:
+                masked: str | None = str(mask_turn([text], name).messages[0].text)
+                reason = None
+            except GuardBlocked as e:
+                masked, reason = None, e.rule_id
+            db.add_desk_message(self._rt.conn, case_id, masked, reason, self._rt.clock())
+            self._desk_audit(case_id, "reply", {"by": desk, "blocked": masked is None})
+            return "recorded" if masked is not None else "blocked"
+
+    def desk_close(self, case_id: str, outcome: str, desk: str) -> None:
+        """The desk ends the case. It has done any TMS action itself; we only record the result."""
+        with self._lock:
+            if not self._case_exists(case_id):
+                raise ConversationNotFound
+            now = self._rt.clock()
+            rescued = outcome in ("reattempt", "address_update", "prepaid")
+            db.set_case(self._rt.conn, case_id, "resolved" if rescued else "closed", outcome=outcome,
+                        resolved_at=now if rescued else None)  # fmt: skip
+            db.close_handoffs(self._rt.conn, case_id, now)
+            conv = self._rt.conversations.get(case_id)
+            if conv is not None and conv.stage != "opted_out":
+                conv.stage = "handoff"  # the agent stays silent
+            db.audit(
+                self._rt.conn,
+                case_id,
+                str(uuid.uuid4()),
+                "desk",
+                "close",
+                {"by": desk, "outcome": outcome},
+                now,
+            )

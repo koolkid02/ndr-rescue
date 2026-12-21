@@ -43,6 +43,36 @@ T: Final[dict[str, dict[str, str]]] = {
         "hi": "नमस्ते! मैं {brand} की डिलीवरी टीम से बोल रहा हूँ। आपका {item} (बकाया राशि ₹{amount}) डिलीवर नहीं हो सका। कृपया बताइए हम कैसे मदद कर सकते हैं।",
         "ta": "வணக்கம்! நான் {brand} டெலிவரி குழுவிலிருந்து பேசுகிறேன். உங்கள் {item} (செலுத்த வேண்டிய தொகை ₹{amount}) டெலிவரி செய்ய முடியவில்லை. நாங்கள் எப்படி உதவலாம் என்று சொல்லுங்கள்.",
     },
+    "open_cod": {
+        "en": "Hi! This is {brand}'s delivery team. We could not deliver your {item} (amount due ₹{amount}) because cash was not ready. You can pay online instead: we will switch the order to prepaid and you will receive a payment link. Or we can try again on another day. Which would you like?",
+        "hinglish": "Namaste! Main {brand} ki delivery team se hoon. Aapka {item} (baaki rakam ₹{amount}) deliver nahi ho paya kyunki cash ready nahi tha. Aap online pay kar sakte hain: hum order ko prepaid kar denge aur aapko payment link milega. Ya hum kisi aur din dobara try kar sakte hain. Aapko kya chahiye?",
+        "hi": "नमस्ते! मैं {brand} की डिलीवरी टीम से बोल रहा हूँ। आपका {item} (बकाया राशि ₹{amount}) डिलीवर नहीं हो सका क्योंकि कैश तैयार नहीं था। आप ऑनलाइन भुगतान कर सकते हैं: हम ऑर्डर को प्रीपेड कर देंगे और आपको पेमेंट लिंक मिलेगा। या हम किसी और दिन दोबारा कोशिश कर सकते हैं। आप क्या चाहेंगे?",
+        "ta": "வணக்கம்! நான் {brand} டெலிவரி குழுவிலிருந்து பேசுகிறேன். பணம் தயாராக இல்லாததால் உங்கள் {item} (செலுத்த வேண்டிய தொகை ₹{amount}) டெலிவரி செய்ய முடியவில்லை. நீங்கள் ஆன்லைனில் செலுத்தலாம்: ஆர்டரை பிரீபெய்டு ஆக மாற்றுவோம், உங்களுக்கு பேமெண்ட் லிங்க் வரும். அல்லது வேறு நாளில் மீண்டும் முயற்சிக்கலாம். எது வேண்டும்?",
+    },
+    "offer_prepaid": {
+        "en": "No problem. You can pay online instead: we will switch the order to prepaid and you will receive a payment link. Or we can try again on another day. Which would you like?",
+        "hinglish": "Koi baat nahi. Aap online pay kar sakte hain: hum order ko prepaid kar denge aur aapko payment link milega. Ya hum kisi aur din dobara try kar sakte hain. Aapko kya chahiye?",
+        "hi": "कोई बात नहीं। आप ऑनलाइन भुगतान कर सकते हैं: हम ऑर्डर को प्रीपेड कर देंगे और आपको पेमेंट लिंक मिलेगा। या हम किसी और दिन दोबारा कोशिश कर सकते हैं। आप क्या चाहेंगे?",
+        "ta": "பரவாயில்லை. நீங்கள் ஆன்லைனில் செலுத்தலாம்: ஆர்டரை பிரீபெய்டு ஆக மாற்றுவோம், உங்களுக்கு பேமெண்ட் லிங்க் வரும். அல்லது வேறு நாளில் மீண்டும் முயற்சிக்கலாம். எது வேண்டும்?",
+    },
+    "propose_prepaid": {
+        "en": "Shall I switch this order to prepaid? You will then receive a payment link to pay online. Reply YES to confirm, or NO to choose another day instead.",
+        "hinglish": "Kya main is order ko prepaid kar doon? Phir aapko online pay karne ke liye payment link milega. Confirm karne ke liye YES likhiye, ya NO likhiye aur kisi aur din ka chunav kariye.",
+        "hi": "क्या मैं इस ऑर्डर को प्रीपेड कर दूँ? फिर आपको ऑनलाइन भुगतान के लिए पेमेंट लिंक मिलेगा। पुष्टि के लिए YES लिखिए, या NO लिखकर कोई और दिन चुनिए।",
+        "ta": "இந்த ஆர்டரை பிரீபெய்டு ஆக மாற்றலாமா? பிறகு ஆன்லைனில் செலுத்த உங்களுக்கு பேமெண்ட் லிங்க் வரும். உறுதிப்படுத்த YES என்றும், வேறு நாளைத் தேர்ந்தெடுக்க NO என்றும் அனுப்புங்கள்.",
+    },
+    "pay_done_ask_when": {
+        "en": "Done, your order is now set to prepaid. You will receive a payment link; please pay using that link. Which day and time slot (morning, afternoon or evening) should we deliver? We can deliver from today up to 3 days ahead (not on Sundays).",
+        "hinglish": "Ho gaya, aapka order ab prepaid hai. Aapko payment link milega; kripya usi link se pay kijiye. Kaunsa din aur slot (subah, dopahar ya shaam) chahiye? Hum aaj se 3 din tak (Sunday chhodkar) deliver kar sakte hain.",
+        "hi": "हो गया, आपका ऑर्डर अब प्रीपेड है। आपको पेमेंट लिंक मिलेगा; कृपया उसी लिंक से भुगतान कीजिए। कौन सा दिन और समय (सुबह, दोपहर या शाम) चाहिए? हम आज से 3 दिन तक (रविवार छोड़कर) डिलीवर कर सकते हैं।",
+        "ta": "முடிந்தது, உங்கள் ஆர்டர் இப்போது பிரீபெய்டு. உங்களுக்கு பேமெண்ட் லிங்க் வரும்; அந்த லிங்க் மூலம் செலுத்துங்கள். எந்த நாள், எந்த நேரம் (காலை, மதியம் அல்லது மாலை) டெலிவரி செய்யலாம்? இன்று முதல் 3 நாட்களுக்குள் (ஞாயிறு தவிர) டெலிவரி செய்யலாம்.",
+    },
+    "pay_done_booked": {
+        "en": "Done, your order is now set to prepaid. You will receive a payment link; please pay using that link. Your delivery is booked for {date}, {slot}.",
+        "hinglish": "Ho gaya, aapka order ab prepaid hai. Aapko payment link milega; kripya usi link se pay kijiye. Aapki delivery {date}, {slot} ke liye book hai.",
+        "hi": "हो गया, आपका ऑर्डर अब प्रीपेड है। आपको पेमेंट लिंक मिलेगा; कृपया उसी लिंक से भुगतान कीजिए। आपकी डिलीवरी {date}, {slot} के लिए बुक है।",
+        "ta": "முடிந்தது, உங்கள் ஆர்டர் இப்போது பிரீபெய்டு. உங்களுக்கு பேமெண்ட் லிங்க் வரும்; அந்த லிங்க் மூலம் செலுத்துங்கள். உங்கள் டெலிவரி {date}, {slot} அன்று பதிவாகியுள்ளது.",
+    },
     "open_address": {
         "en": "Hi! This is {brand}'s delivery team. We could not deliver your {item} (amount due ₹{amount}) because of a problem with the address. Is this your delivery address: {address}? Reply YES if it is correct, or send the correct address.",
         "hinglish": "Namaste! Main {brand} ki delivery team se hoon. Address mein problem ki wajah se aapka {item} (baaki rakam ₹{amount}) deliver nahi ho paya. Kya yeh aapka delivery address hai: {address}? Sahi ho toh YES likhiye, nahi toh sahi address bhejiye.",

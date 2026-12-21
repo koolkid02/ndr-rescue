@@ -23,6 +23,7 @@ class Env:
         enabled: bool = True,
         recover_every: float = 0,
         classifier: object = None,
+        console_token: str = "",
     ):
         self.clock = FakeClock()
         self.fake = FakeTms(today=MON, clock=self.clock, api_key=KEY)
@@ -31,7 +32,10 @@ class Env:
         self.fake.ndrs[0]["customer"]["preferred_language"] = lang
         self.today = [MON]
         settings = Settings(
-            eval_hooks_enabled=enabled, phone_hash_key="test-hash-key", recover_interval_seconds=recover_every
+            eval_hooks_enabled=enabled,
+            phone_hash_key="test-hash-key",
+            recover_interval_seconds=recover_every,
+            console_token=console_token,
         )
         self.app = create_app(
             settings,

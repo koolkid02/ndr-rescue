@@ -23,7 +23,7 @@ class Tool(StrEnum):
     DESK = "desk"
 
 
-BUILT = frozenset({Tool.OPT_OUT, Tool.RESCHEDULE, Tool.ADDRESS_UPDATE, Tool.RTO})
+BUILT = frozenset({Tool.OPT_OUT, Tool.RESCHEDULE, Tool.ADDRESS_UPDATE, Tool.RTO, Tool.PAYMENT_MODE})
 
 # What a failed delivery usually needs, used only when the customer's message says nothing specific.
 REASON_DEFAULT: dict[str, Tool] = {
@@ -55,8 +55,12 @@ def address_claim(f: SafeFields) -> bool:
     return strong or (weak and not says_when)
 
 
+def _says_when(f: SafeFields, date_reason: str) -> bool:
+    return not isinstance(f.date, str) or f.slot != "unknown" or date_reason in DATE_PROBLEMS
+
+
 def _reschedule_claim(f: SafeFields, stage: str, date_reason: str) -> bool:
-    says_when = not isinstance(f.date, str) or f.slot != "unknown" or date_reason in DATE_PROBLEMS
+    says_when = _says_when(f, date_reason)
     answering_a_proposal = stage == "confirming" and f.confirmation != "unknown"
     return says_when or answering_a_proposal
 
@@ -76,6 +80,8 @@ def route(
         return Route(Tool.OPT_OUT, "opt_out", "claim")
     if address_claim(f):
         return Route(Tool.ADDRESS_UPDATE, "address", "claim")
+    if f.payment != "none" and not _says_when(f, date_reason):
+        return Route(Tool.PAYMENT_MODE, "payment", "claim")  # "no cash" with a new day is still a booking
     if _reschedule_claim(f, stage, date_reason):
         return Route(Tool.RESCHEDULE, "reschedule", "claim")
     if claim in ("refusal", "never_ordered"):  # a classifier's claim, used only when the rules found none
