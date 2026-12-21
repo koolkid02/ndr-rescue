@@ -14,7 +14,7 @@ from app.agent.resolve.resolver import SafeFields
 
 Kind = Literal[
     "opt_out", "handoff", "handoff_change", "propose", "write", "ask_when", "ask_day", "ask_slot",
-    "invalid_date", "clarify", "ack_booked", "no_reply",
+    "invalid_date", "clarify", "ack_booked", "checking", "no_reply",
 ]  # fmt: skip
 
 SLICE_REASONS = frozenset({"CUSTOMER_NOT_REACHABLE", "FUTURE_DELIVERY_REQUESTED"})
@@ -31,7 +31,7 @@ class Booked:
 @dataclass(frozen=True)
 class Context:
     reason_code: str
-    stage: Literal["asking", "confirming", "booked", "handoff", "opted_out"]
+    stage: Literal["asking", "confirming", "writing", "booked", "handoff", "opted_out"]
     today: date
     proposal: Booked | None = None
     partial_day: date | None = None
@@ -60,6 +60,8 @@ def decide(ctx: Context, f: SafeFields, date_reason: str, *, blocked: bool = Fal
         return Action("handoff", why="ambiguous_stop")  # a person decides, we never guess
     if ctx.stage == "handoff":
         return Action("no_reply", why="with_desk")
+    if ctx.stage == "writing":
+        return Action("checking", why="write_unsettled")  # never say "done" until the TMS shows it
     if ctx.reason_code not in SLICE_REASONS:
         return Action("handoff", why="not_automated_yet")
 
