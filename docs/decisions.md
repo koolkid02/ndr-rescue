@@ -175,3 +175,6 @@ The pin cuts bad pincodes and typing, so the loop guard rarely fires; it does no
   (LLM_BREAKER_AFTER), calls can be paced under a free-tier rate limit (EVAL_PACE_SECONDS), and the Gemini
   "thinking" budget is opt-in (LLM_THINKING_BUDGET=0). Whether the model can answer inside 1.5 s from this
   network is still unmeasured; the timeout stays short and the rules stay the fallback until it is.
+- **Thinking.** Google's docs: Gemini 3.x uses `thinkingLevel` (minimal, low, medium, high), and minimal is
+  already the Flash-Lite default; `thinkingBudget: 0` is the 2.5-era switch. So thinking is probably not
+  the source of the 1.1 s to 1.5 s+ latency seen. LLM_THINKING_LEVEL is opt-in for that family.

@@ -110,3 +110,14 @@ def test_thinking_budget_is_only_sent_when_asked_for() -> None:
     gemini(post, thinking_budget=0).classify(req())
     assert "thinkingConfig" not in bodies[0]["generationConfig"]
     assert bodies[1]["generationConfig"]["thinkingConfig"] == {"thinkingBudget": 0}
+
+
+def test_thinking_level_is_the_gemini_3_knob_and_wins_over_a_budget() -> None:
+    bodies: list[dict] = []  # type: ignore[type-arg]
+
+    def post(url, headers, body, timeout):  # type: ignore[no-untyped-def]
+        bodies.append(json.loads(body))
+        return 200, reply()
+
+    gemini(post, thinking_level="minimal", thinking_budget=0).classify(req())
+    assert bodies[0]["generationConfig"]["thinkingConfig"] == {"thinkingLevel": "minimal"}

@@ -45,6 +45,7 @@ class Settings:
             llm_timeout_seconds=float(e.get("LLM_TIMEOUT_SECONDS", "1.5")),
             llm_min_confidence=float(e.get("LLM_MIN_CONFIDENCE", "0.6")),
             llm_breaker_after=int(e.get("LLM_BREAKER_AFTER", "3")),
+            llm_thinking_level=(e.get("LLM_THINKING_LEVEL") or "").lower() or None,
             llm_thinking_budget=int(e["LLM_THINKING_BUDGET"]) if e.get("LLM_THINKING_BUDGET") else None,
             llm_price_in_paise_per_m=float(e.get("LLM_PRICE_IN_PAISE_PER_M", "0")),
             llm_price_out_paise_per_m=float(e.get("LLM_PRICE_OUT_PAISE_PER_M", "0")),

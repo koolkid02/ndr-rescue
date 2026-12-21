@@ -36,6 +36,7 @@ def build_classifier(settings: Settings) -> IntentClassifier | None:
         price_in_paise_per_m=settings.llm_price_in_paise_per_m,
         price_out_paise_per_m=settings.llm_price_out_paise_per_m,
         thinking_budget=settings.llm_thinking_budget,
+        thinking_level=settings.llm_thinking_level,
     )
     return GuardedClassifier(
         inner, min_confidence=settings.llm_min_confidence, breaker_after=settings.llm_breaker_after

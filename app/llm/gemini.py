@@ -49,6 +49,7 @@ class GeminiClassifier:
         price_in_paise_per_m: float = 0.0,
         price_out_paise_per_m: float = 0.0,
         thinking_budget: int | None = None,
+        thinking_level: str | None = None,
         post: Post = _urllib_post,
         clock: Callable[[], float] = time.monotonic,
     ) -> None:
@@ -60,6 +61,7 @@ class GeminiClassifier:
             clock,
         )
         self._thinking = thinking_budget
+        self._level = thinking_level
 
     def __repr__(self) -> str:
         return f"GeminiClassifier(model={self._model!r}, key hidden)"
@@ -82,7 +84,9 @@ class GeminiClassifier:
                 "required": ["intent", "confidence"],
             },
         }
-        if self._thinking is not None:  # opt-in: only sent when asked for, since model families differ
+        if self._level is not None:  # Gemini 3.x: a level, not a budget
+            config["thinkingConfig"] = {"thinkingLevel": self._level}
+        elif self._thinking is not None:  # opt-in: only sent when asked for, since model families differ
             config["thinkingConfig"] = {"thinkingBudget": self._thinking}
         return json.dumps({
             "systemInstruction": {"parts": [{"text": SYSTEM}]},
