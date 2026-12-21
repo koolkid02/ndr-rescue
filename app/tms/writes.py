@@ -107,10 +107,11 @@ class RescheduleWriter:
             return Outcome("unknown", "other_write_unsettled")  # may have landed: never stack another
         if change_no > MAX_AUTOMATIC_CHANGES:
             return Outcome("handoff", "change_limit")
-        today = today_ist(self._now())
+        now = self._now()
+        today = today_ist(now)
         if change_no >= 1 and (date.fromisoformat(done[-1].payload["date"]) <= today or day <= today):
             return Outcome("handoff", "same_day_change")  # the courier's run is already planned
-        validate_reattempt(day, slot, today)  # raises RuleViolation; nothing is saved
+        validate_reattempt(day, slot, today, now, self._cutoffs)  # raises RuleViolation; nothing saved
         payload = {"awb": awb, "date": day.isoformat(), "slot": slot, "change_no": change_no}
         return self._run(repo.insert_pending(self._conn, case_id, ACTION, key, payload))
 
