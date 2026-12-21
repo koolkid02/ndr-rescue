@@ -1,0 +1,45 @@
+flowchart TD
+    WA["Customer on WhatsApp via Twilio<br/>text, buttons, location pin"] --> BUF
+
+    BUF["Message buffer<br/>wait ~8s silence, 30s max<br/>exact STOP skips the wait<br/>drop duplicates and emoji-only noise"]
+    BUF --> TURN["One turn = concatenated burst<br/>(catches a phone split across messages)"]
+    WA -. "location pin: structured lat/long,<br/>never text" .-> ADDR[("pii_addresses<br/>source = location_pin")]
+
+    subgraph GUARD["Guard node (LangGraph, no LLM, all local)"]
+        direction TB
+        IN["Input: order_id or case_id + turn_id<br/>raw text read by ID from pii_messages"]
+        D1["1. Deterministic removal<br/>OTP, Aadhaar, PAN, card/bank numbers,<br/>Maps links, lat/long pairs"]
+        D2["2. Presidio + custom recognizers<br/>phone, pincode, UPI, email, address cues<br/>native digits, 6 languages"]
+        D3["3. Order-record match<br/>customer name, phone, address<br/>looked up by ID in code"]
+        D4["4. Self-check<br/>re-scan masked text for leaks"]
+        IN --> D1 --> D2 --> D3 --> D4
+        NER["Indic NER plug-in<br/>(interface only, not built)"] -.-> D2
+    end
+
+    TURN --> IN
+    D1 & D2 & D3 & D4 -. "any error or doubt" .-> BLOCK
+    D4 -- "clean" --> SAFE["SafeText<br/>only the guard can create it"]
+    BLOCK["FAIL CLOSED<br/>guard_status = blocked<br/>block_reason = rule_id<br/>no text in state, hand to desk"]
+
+    SAFE --> RES
+
+    subgraph RESOLVE["Entity resolution (plain code, no LLM)"]
+        direction TB
+        RES["Extract from raw text locally"]
+        E1["date: kal, parso, tomorrow, native forms<br/>IST, today to +3 days, no Sunday"]
+        E2["slot: morning, afternoon, evening"]
+        E3["opt-out intent<br/>stop bhejna band karo = opt out<br/>stop wasting my time = anger"]
+        E4["confirmation"]
+        E5["pincode: checked via PincodeChecker<br/>landmark: cue words, deterministic"]
+        RES --> E1 & E2 & E3 & E4 & E5
+    end
+
+    E1 & E2 & E3 & E4 & E5 --> UNK["Ambiguous or missing = unknown<br/>never guess"]
+
+    UNK --> STATE["GuardState<br/>order_id, masked_text, language,<br/>safe fields, address_id, decisions<br/>no raw text, no PII"]
+    SAFE --> STATE
+    STATE --> AUDIT[("audit_events + entities<br/>type, rule_id, detector, why<br/>never the value")]
+    STATE --> NEXT["Later nodes (not tonight)<br/>agent rules, LLM reply, TMS write"]
+    NEXT -. "model accepts SafeText only" .-> LLM["app/llm<br/>the only door to the model"]
+
+    E3 -- "opt_out" --> OPT["code calls opt-out endpoint,<br/>never message again"]

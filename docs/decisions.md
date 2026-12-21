@@ -1,0 +1,52 @@
+# Decisions and trade-offs
+
+Newest facts first within each entry. Each says what was chosen, why, and what it costs.
+
+## D1. Idempotency key is derived, not minted
+Key = UUID5 of (NDR id, action, change number, date, slot). The note is not part of it. The row
+is saved (absolute date, slot, change number) and committed before anything is sent.
+- Why: the real sandbox only deduplicates on the key. Same key replays the first answer; a new key
+  with the same request books again (second timeline entry, last write wins); no key books too.
+- Cost: a customer who confirms the same thing twice gets a replay, never a second write. That is
+  the point, but it also means a key must never be reused for a different intent: hence D2.
+
+## D2. One automatic change after the customer confirms; everything else goes to the desk
+The booking is change 0. The customer may confirm one change (change 1). After that, or when the
+courier's run is already planned, the desk takes over.
+- The change number is part of the key. Without it, Tue -> Wed -> Tue hashes the last request to the
+  first key: the TMS replays "Tuesday", changes nothing, and we would tell the customer it is done
+  while the shipment says Wednesday. A test demonstrates this.
+- Same-day: a change goes to the desk if the current booking is for today or earlier, or the new date
+  is today. This is a conservative reading; relax it if "same-day" meant only the first.
+- After every write we read the shipment back and check next_attempt. If it does not match, we do not
+  claim anything, record VERIFY_MISMATCH, and hand to the desk. We never say "changed" unverified.
+- Trade-off accepted: the TMS has no "update" call, only another re-attempt (last write wins, both
+  entries stay in the timeline). We have not seen what the courier app shows for a changed booking.
+  Allowing one change reduces desk load; it is the one place a courier could see two entries.
+- STOP must keep working at every point, including after a handoff. Detection is built; the opt-out
+  write to the TMS is not yet.
+
+## D3. No customer text to any model in an address case
+No customer text, masked or not, for the whole of an ADDRESS_ISSUE case, for any message where an
+address is detected, or when the reason code is not one we have classified. Masking cannot catch a
+locality or city typed without a cue word; 12 such cases are tracked as known failures.
+- Cost: address replies are written from the language, the situation and what is missing only.
+- Gap: in a non-address case an uncued place name can still pass (documented in a test).
+
+## D4. Names are PII, including other people's
+CLAUDE.md wins over the earlier verbal decision. The customer's name is matched from the order
+record; other names only by cue ("my wife X", "mera naam X"). A name with no cue slips through until
+an Indic NER model is plugged in (the interface exists, nothing is installed). 13 cases are tracked.
+
+## D5. No model in the first slice
+Replies are fixed per-language sentences. This keeps hard rule 1 trivially true while the TMS side is
+proven. A model goes in later behind app/llm and the SafeText gate.
+
+## D6. Pilot data stays out of git
+tests/data_provided/ is gitignored (the repo will be public). The Step 4 eval skips if it is missing.
+
+## D7. Sandbox facts verified by probe (not in the docs page)
+List: {data, page, per_page, total, next_page}. Shipment: status, next_attempt, opted_out, timeline.
+Errors: {error: {code, message}}; 422 BAD_DATE / BAD_SLOT, 404, 401. A first call returned 500
+"Upstream timeout" and the retry worked. Pincode: {valid, serviceable}; five digits is valid:false.
+Not verified: the 429 and Retry-After shape (not provoked on purpose), and a Sunday inside the window.

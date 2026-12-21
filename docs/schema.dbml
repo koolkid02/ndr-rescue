@@ -1,0 +1,175 @@
+// NDR rescue pilot: SQLite schema
+// Conventions: ids are TEXT (UUID, or the TMS id). Times are ISO 8601 UTC TEXT.
+// Money is whole rupees (cost in paise). Booleans are INTEGER 0/1.
+// SQLite has no enum type: enforce the listed values with CHECK constraints.
+// PII lives ONLY in tables whose names start with pii_.
+
+Project ndr_rescue {
+  database_type: 'SQLite'
+}
+
+// ---------- Customer data (restricted) ----------
+
+Table pii_customers {
+  id text [pk]
+  name text
+  phone text [not null]
+  phone_hash text [not null, unique, note: 'keyed hash (HMAC), used for lookups']
+  preferred_language text [note: 'en, hinglish, hi, ta, te, kn; null if unknown']
+  created_at text [not null]
+}
+
+Table pii_addresses {
+  id text [pk]
+  shipment_awb text [not null, ref: > shipments.awb]
+  version integer [not null, note: 'never overwrite: add a new version']
+  source text [not null, note: 'tms, location_pin, typed, form']
+  line1 text
+  landmark text
+  city text
+  pincode text
+  latitude real
+  longitude real
+  confirmed_at text
+  created_at text [not null]
+
+  indexes {
+    (shipment_awb, version) [unique]
+  }
+}
+
+Table pii_messages {
+  message_id text [pk, ref: - messages.id]
+  raw_text text [not null]
+  delete_after text [not null, note: 'retention period to agree with Dellivery']
+}
+
+// ---------- Orders and cases ----------
+
+Table shipments {
+  awb text [pk]
+  brand text [not null]
+  customer_id text [not null, ref: > pii_customers.id]
+  payment_mode text [not null, note: 'cod, prepaid']
+  cod_amount integer
+  items_json text [not null]
+  updated_at text [not null]
+}
+
+Table ndr_events {
+  ndr_id text [pk, note: 'primary key makes repeated polls harmless']
+  shipment_awb text [not null, ref: > shipments.awb]
+  reason_code text [not null]
+  courier_remark text [note: 'free text: never send to a model']
+  attempt_no integer [not null]
+  attempted_at text [not null]
+  received_at text [not null]
+}
+
+Table cases {
+  id text [pk]
+  ndr_id text [not null, unique, ref: - ndr_events.ndr_id]
+  state text [not null, note: 'new, messaged, replied, confirming, writing, resolved, handoff, closed']
+  language text
+  outcome text [note: 'reattempt, address_update, prepaid, rto, opt_out, no_reply, closed_politely']
+  reminder_count integer [not null, default: 0, note: 'max 1']
+  next_action_at text [note: 'drives the 30-minute timers']
+  version integer [not null, default: 0, note: 'optimistic lock for agent vs desk']
+  created_at text [not null]
+  resolved_at text
+  delivered_at text [note: 'a rescue counts only when delivered']
+
+  indexes {
+    (state, next_action_at)
+  }
+}
+
+// ---------- Conversation ----------
+
+Table messages {
+  id text [pk]
+  case_id text [not null, ref: > cases.id]
+  sender text [not null, note: 'customer, agent, desk']
+  provider_message_id text [unique, note: 'drops duplicate deliveries']
+  masked_text text [note: 'null until the guard clears it; never filled when guard_status is blocked']
+  guard_status text [not null, default: 'pending', note: 'pending, cleared, blocked. Fail closed: only cleared text may reach a model']
+  block_reason text [note: 'rule_id of the failure when blocked, never the text itself']
+  language text [note: 'en, hinglish, hi, ta, te, kn; null if unknown. Per message, customers switch mid-chat']
+  turn_id text [note: 'groups a burst of messages into one turn']
+  created_at text [not null]
+
+  indexes {
+    (case_id, created_at)
+  }
+}
+
+Table entities {
+  id text [pk]
+  message_id text [not null, ref: > messages.id]
+  type text [not null, note: 'phone, pincode, address, landmark, name, upi, email, link, id_number, date, slot, intent']
+  is_pii integer [not null]
+  resolved_value text [note: 'only for non-PII, e.g. date or slot; null for PII']
+  detector text [not null, note: 'regex, presidio, ner, rules, order_record']
+  rule_id text [not null, note: 'stable id of the rule that fired, e.g. PH-IN-01, so every detection can be explained']
+  confidence real
+}
+
+// ---------- Actions ----------
+
+Table tms_writes {
+  id text [pk]
+  case_id text [not null, ref: > cases.id]
+  action text [not null, note: 'reattempt, address, payment_mode, rto, opt_out']
+  idempotency_key text [not null, unique, note: 'same key on every retry']
+  safe_payload_json text [not null, note: 'no PII: address writes store the address id']
+  status text [not null, note: 'pending, sent, succeeded, failed']
+  attempts integer [not null, default: 0]
+  next_retry_at text
+  last_error_code text
+  created_at text [not null]
+
+  indexes {
+    (status, next_retry_at)
+  }
+}
+
+Table opt_outs {
+  phone_hash text [pk, note: 'permanent; checked before every send']
+  case_id text [ref: > cases.id]
+  created_at text [not null]
+}
+
+Table handoffs {
+  id text [pk]
+  case_id text [not null, ref: > cases.id]
+  reason text [not null]
+  assigned_to text
+  created_at text [not null]
+  closed_at text
+}
+
+// ---------- Observability ----------
+
+Table audit_events {
+  id integer [pk, increment]
+  case_id text [ref: > cases.id]
+  trace_id text [not null]
+  node text [not null]
+  decision text [not null]
+  safe_details_json text
+  created_at text [not null]
+}
+
+Table llm_calls {
+  id text [pk]
+  case_id text [not null, ref: > cases.id]
+  trace_id text [not null]
+  node text [not null]
+  model text [not null]
+  input_tokens integer
+  output_tokens integer
+  cost_paise real
+  latency_ms integer
+  status text [not null]
+  created_at text [not null]
+}
