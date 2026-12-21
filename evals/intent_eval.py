@@ -1,7 +1,7 @@
 """Score intent routing on the 300 sample conversations, with and without the model.
 
     uv run python -m evals.intent_eval                      # rules only (no key needed)
-    uv run --env-file .env python -m evals.intent_eval      # also runs the configured model (LLM_PROVIDER=gemini)  # noqa: E501
+    LLM_PROVIDER=gemini uv run --env-file <your env file> python -m evals.intent_eval   # with the model  # noqa: E501
 
 For each conversation with customer turns it takes the FIRST customer message, passes it through the guard,
 and asks: which intent did the pipeline route it to? Gold comes from the file's action. The model is only

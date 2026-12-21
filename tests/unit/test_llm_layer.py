@@ -22,7 +22,8 @@ def req(text: str = "I will pay online") -> IntentRequest:
 
 
 def reply(intent: str = "payment", conf: float = 0.9, tin: int = 100, tout: int = 8) -> bytes:
-    body = {"candidates": [{"content": {"parts": [{"text": json.dumps({"intent": intent, "confidence": conf})}]}}],
+    text = json.dumps({"intent": intent, "confidence": conf})
+    body = {"candidates": [{"content": {"parts": [{"text": text}]}}],
             "usageMetadata": {"promptTokenCount": tin, "candidatesTokenCount": tout}}  # fmt: skip
     return json.dumps(body).encode()
 
