@@ -9,7 +9,10 @@ import pytest
 
 from app.messages.templates import LANGS, SLOT_WORDS, T, fmt_date, render
 
-FIELDS = {"brand": "Wakefit", "item": "Kurta", "amount": "399", "date": "Tue 22 Dec", "slot": "evening"}
+FIELDS = {
+    "brand": "Wakefit", "item": "Kurta", "amount": "399", "date": "Tue 22 Dec", "slot": "evening",
+    "address": "Flat 12, Gandhi Nagar, 560038", "missing": "pincode|landmark",
+}  # fmt: skip
 PROMISES = (
     "refund", "discount", "free", "cashback", "offer", "compensat", "waive",  # English and Hinglish
     "रिफंड", "छूट", "मुफ्त", "मुफ़्त", "डिस्काउंट",  # Hindi
@@ -42,7 +45,7 @@ def test_no_sentence_promises_a_refund_discount_or_free_delivery(key: str, lang:
 
 
 def test_the_opening_states_brand_item_and_amount_in_every_language() -> None:
-    for key in ("open_reach", "open_future", "open_other"):
+    for key in ("open_reach", "open_future", "open_other", "open_address"):
         for lang in LANGS:
             out = render(key, lang, **FIELDS)  # type: ignore[arg-type]
             assert "Wakefit" in out and "Kurta" in out and "₹399" in out

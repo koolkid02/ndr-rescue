@@ -13,6 +13,7 @@ from datetime import date
 
 import pytest
 
+from app.agent.address_flow import AddressView
 from app.agent.decide import Booked, Context, decide
 from app.agent.resolve.resolver import resolve
 from app.agent.routing import BUILT, REASON_DEFAULT, Tool, route
@@ -34,15 +35,18 @@ def ctx(stage: str = "asking", reason: str = "CUSTOMER_NOT_REACHABLE", **kw: obj
         extra["proposal"] = Booked(TUE, "evening")
     if stage == "booked":
         extra["booked"] = Booked(TUE, "evening")
+    # an address case starts with the address unconfirmed; once a slot is proposed or booked it was settled
+    extra["address_ok"] = reason != "ADDRESS_ISSUE" or stage in ("confirming", "booked")
     return Context(reason_code=reason, stage=stage, today=MON, **{**extra, **kw})  # type: ignore[arg-type]
 
 
 def decide_text(text: str, **kw: object):  # type: ignore[no-untyped-def]
     blocked = bool(kw.pop("blocked", False))
+    view = kw.pop("view", None)
     c = ctx(**kw)  # type: ignore[arg-type]
     r = resolve(text, MON)
     reason = next(d.outcome for d in r.decisions if d.field == "date")
-    return decide(c, r.safe, reason, blocked=blocked)
+    return decide(c, r.safe, reason, blocked=blocked, view=view)  # type: ignore[arg-type]
 
 
 def route_text(text: str, reason: str = "CUSTOMER_NOT_REACHABLE", stage: str = "asking"):  # type: ignore[no-untyped-def]
@@ -140,20 +144,32 @@ class TestIntentBeatsReason:
         assert r.tool is Tool.RESCHEDULE and r.why == "in_progress"
         assert decide_text("thanks", stage="booked", reason=reason).kind == "ack_booked"
 
-    @pytest.mark.parametrize("reason", REASONS)
-    def test_a_slot_claim_on_any_reason_becomes_a_proposal_not_a_handoff(self, reason: str) -> None:
+    @pytest.mark.parametrize("reason", [r for r in REASONS if r != "ADDRESS_ISSUE"])
+    def test_a_slot_claim_on_any_other_reason_becomes_a_proposal_not_a_handoff(self, reason: str) -> None:
         a = decide_text("kal shaam", reason=reason)
         assert (a.kind, a.day, a.slot) == ("propose", TUE, "evening")
 
+    def test_on_an_address_case_the_address_is_confirmed_before_anything_is_booked(self) -> None:
+        a = decide_text("kal shaam", reason="ADDRESS_ISSUE")
+        assert (a.kind, a.why) == ("confirm_address", "address_first")  # the date is kept by the act step
+
+    def test_once_the_address_is_confirmed_an_address_case_books_like_any_other(self) -> None:
+        a = decide_text("kal shaam", reason="ADDRESS_ISSUE", address_ok=True)
+        assert (a.kind, a.day, a.slot) == ("propose", TUE, "evening")
+
     def test_claims_for_tools_not_built_yet_go_to_the_desk_and_name_the_tool(self) -> None:
-        a = decide_text("Flat 12, Gandhi Nagar, pincode 560038")
-        assert (a.kind, a.why) == ("handoff", "tool_not_built:address_update")
         assert decide_text("ok", reason="COD_NOT_READY").why == "tool_not_built:payment_mode"
         assert decide_text("ok", reason="CUSTOMER_REFUSED").why == "tool_not_built:rto"
-        assert decide_text("ok", reason="ADDRESS_ISSUE").why == "tool_not_built:address_update"
+
+    def test_an_address_claim_enters_the_address_flow_not_the_desk(self) -> None:
+        a = decide_text("Flat 12, Gandhi Nagar, pincode 560038", view=AddressView(True, (), "", True))
+        assert (a.kind, a.why) == ("confirm_new_address", "ready")  # ready: show it and ask for a yes
+
+    def test_a_bare_ok_on_an_address_case_asks_to_confirm_the_address_on_file(self) -> None:
+        assert decide_text("ok", reason="ADDRESS_ISSUE").kind == "confirm_address"
 
     def test_the_registry_says_exactly_which_tools_exist(self) -> None:
-        assert BUILT == {Tool.OPT_OUT, Tool.RESCHEDULE}
+        assert BUILT == {Tool.OPT_OUT, Tool.RESCHEDULE, Tool.ADDRESS_UPDATE}
 
 
 class TestClaimsWeCannotRecogniseYet:

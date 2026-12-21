@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import logging
 import random
+import re
 import time
 from collections.abc import Callable, Iterator
 from datetime import date
@@ -50,6 +51,16 @@ class TmsClient(Protocol):
     ) -> WriteResult: ...
     def check(self, pincode: str) -> PincodeStatus: ...
     def opt_out(self, awb: str, *, idempotency_key: str) -> bool: ...
+    def update_address(
+        self,
+        awb: str,
+        *,
+        line1: str,
+        landmark: str | None,
+        city: str | None,
+        pincode: str,
+        idempotency_key: str,
+    ) -> None: ...
 
 
 class HttpTmsClient:
@@ -86,7 +97,7 @@ class HttpTmsClient:
         headers = dict(self._headers)
         if key:
             headers["Idempotency-Key"] = key
-        route = path.split("?")[0]
+        route = _loggable(path)
         for attempt in range(1, self._max_attempts + 1):
             self._limiter.acquire()
             delay = self._backoff(attempt)
@@ -140,10 +151,29 @@ class HttpTmsClient:
         resp = self._call("POST", f"/v1/shipments/{awb}/reattempt", body, key=idempotency_key, write=True)
         return WriteResult(str(_field(resp.json, "status")), _next_attempt(resp.json.get("next_attempt")))
 
+    def update_address(
+        self,
+        awb: str,
+        *,
+        line1: str,
+        landmark: str | None,
+        city: str | None,
+        pincode: str,
+        idempotency_key: str,
+    ) -> None:
+        """Raises TmsRejected for BAD_PINCODE, NOT_SERVICEABLE or BAD_ADDRESS. The caller verifies."""
+        body = {"line1": line1, "landmark": landmark, "city": city, "pincode": pincode}
+        self._call("POST", f"/v1/shipments/{awb}/address", body, key=idempotency_key, write=True)
+
     def opt_out(self, awb: str, *, idempotency_key: str) -> bool:
         """True if the TMS now shows the customer as opted out."""
         resp = self._call("POST", f"/v1/shipments/{awb}/opt-out", {}, key=idempotency_key, write=True)
         return bool(_field(resp.json, "opted_out"))
+
+
+def _loggable(path: str) -> str:
+    """The route as it may appear in a log. A pincode is part of an address, so it never does."""
+    return re.sub(r"/pincodes/[^/?]*", "/pincodes/{pincode}", path.split("?")[0])
 
 
 # ---------------------------------------------------------------------- parsing
@@ -193,6 +223,7 @@ def _shipment(body: Any) -> Shipment:
         next_attempt=_next_attempt(body.get("next_attempt")),
         opted_out=bool(body.get("opted_out", False)),
         timeline=entries,
+        address=body.get("address") or {},
     )
 
 

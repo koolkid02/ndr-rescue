@@ -3,7 +3,8 @@
 from __future__ import annotations
 
 import time
-from collections.abc import Callable
+from collections.abc import AsyncIterator, Callable
+from contextlib import asynccontextmanager
 from datetime import UTC, datetime
 
 from fastapi import FastAPI
@@ -12,6 +13,7 @@ from app.agent.service import ConversationService
 from app.chat import eval_hooks
 from app.config import Settings
 from app.db.migrate import apply_migrations, connect
+from app.recovery import RecoveryLoop
 from app.tms.models import Transport
 from app.tms.transport import UrllibTransport
 
@@ -33,7 +35,23 @@ def create_app(
         clock=clock,
         sleep=sleep,
     )
-    app = FastAPI(title="NDR rescue", version="0.1.0")
+
+    @asynccontextmanager
+    async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+        loop = (
+            RecoveryLoop(service.recover, settings.recover_interval_seconds)
+            if settings.recover_interval_seconds > 0
+            else None
+        )
+        if loop:
+            loop.start()
+        try:
+            yield
+        finally:
+            if loop:
+                loop.stop()
+
+    app = FastAPI(title="NDR rescue", version="0.1.0", lifespan=lifespan)
     app.state.conn = conn  # for tests and the console; not exposed over HTTP
     app.state.service = service
 

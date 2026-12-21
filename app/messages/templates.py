@@ -43,6 +43,54 @@ T: Final[dict[str, dict[str, str]]] = {
         "hi": "नमस्ते! मैं {brand} की डिलीवरी टीम से बोल रहा हूँ। आपका {item} (बकाया राशि ₹{amount}) डिलीवर नहीं हो सका। कृपया बताइए हम कैसे मदद कर सकते हैं।",
         "ta": "வணக்கம்! நான் {brand} டெலிவரி குழுவிலிருந்து பேசுகிறேன். உங்கள் {item} (செலுத்த வேண்டிய தொகை ₹{amount}) டெலிவரி செய்ய முடியவில்லை. நாங்கள் எப்படி உதவலாம் என்று சொல்லுங்கள்.",
     },
+    "open_address": {
+        "en": "Hi! This is {brand}'s delivery team. We could not deliver your {item} (amount due ₹{amount}) because of a problem with the address. Is this your delivery address: {address}? Reply YES if it is correct, or send the correct address.",
+        "hinglish": "Namaste! Main {brand} ki delivery team se hoon. Address mein problem ki wajah se aapka {item} (baaki rakam ₹{amount}) deliver nahi ho paya. Kya yeh aapka delivery address hai: {address}? Sahi ho toh YES likhiye, nahi toh sahi address bhejiye.",
+        "hi": "नमस्ते! मैं {brand} की डिलीवरी टीम से बोल रहा हूँ। पते में समस्या के कारण आपका {item} (बकाया राशि ₹{amount}) डिलीवर नहीं हो सका। क्या यह आपका डिलीवरी पता है: {address}? सही हो तो YES लिखिए, नहीं तो सही पता भेजिए।",
+        "ta": "வணக்கம்! நான் {brand} டெலிவரி குழுவிலிருந்து பேசுகிறேன். முகவரி சிக்கலால் உங்கள் {item} (செலுத்த வேண்டிய தொகை ₹{amount}) டெலிவரி செய்ய முடியவில்லை. இது உங்கள் டெலிவரி முகவரியா: {address}? சரியாக இருந்தால் YES என்று அனுப்புங்கள், இல்லையெனில் சரியான முகவரியை அனுப்புங்கள்.",
+    },
+    "confirm_address": {
+        "en": "Before I book, is this your delivery address: {address}? Reply YES if it is correct, or send the correct address.",
+        "hinglish": "Book karne se pehle, kya yeh aapka delivery address hai: {address}? Sahi ho toh YES likhiye, nahi toh sahi address bhejiye.",
+        "hi": "बुक करने से पहले, क्या यह आपका डिलीवरी पता है: {address}? सही हो तो YES लिखिए, नहीं तो सही पता भेजिए।",
+        "ta": "பதிவு செய்வதற்கு முன், இது உங்கள் டெலிவரி முகவரியா: {address}? சரியாக இருந்தால் YES என்று அனுப்புங்கள், இல்லையெனில் சரியான முகவரியை அனுப்புங்கள்.",
+    },
+    "address_ok": {
+        "en": "Thank you, the address is confirmed.",
+        "hinglish": "Dhanyavaad, address confirm ho gaya.",
+        "hi": "धन्यवाद, पता पक्का हो गया।",
+        "ta": "நன்றி, முகவரி உறுதிப்படுத்தப்பட்டது.",
+    },
+    "ask_address": {
+        "en": "Please send the correct address. I still need: {missing}.",
+        "hinglish": "Kripya sahi address bhejiye. Mujhe abhi chahiye: {missing}.",
+        "hi": "कृपया सही पता भेजिए। मुझे अभी चाहिए: {missing}।",
+        "ta": "சரியான முகவரியை அனுப்புங்கள். எனக்கு இன்னும் தேவை: {missing}.",
+    },
+    "bad_pincode": {
+        "en": "That pincode does not look right: it should be 6 digits. Please send it again.",
+        "hinglish": "Yeh pincode sahi nahi lag raha: yeh 6 digit ka hona chahiye. Kripya dobara bhejiye.",
+        "hi": "यह पिनकोड सही नहीं लग रहा: यह 6 अंकों का होना चाहिए। कृपया दोबारा भेजिए।",
+        "ta": "இந்த பின்கோடு சரியாக இல்லை: இது 6 இலக்கமாக இருக்க வேண்டும். மீண்டும் அனுப்புங்கள்.",
+    },
+    "pincode_not_served": {
+        "en": "Sorry, we cannot deliver to that pincode. Please check it and send the correct one.",
+        "hinglish": "Maaf kijiye, hum us pincode par deliver nahi kar sakte. Kripya check karke sahi pincode bhejiye.",
+        "hi": "माफ़ कीजिए, हम उस पिनकोड पर डिलीवर नहीं कर सकते। कृपया जाँचकर सही पिनकोड भेजिए।",
+        "ta": "மன்னிக்கவும், அந்த பின்கோடுக்கு எங்களால் டெலிவரி செய்ய முடியாது. சரிபார்த்து சரியானதை அனுப்புங்கள்.",
+    },
+    "confirm_new_address": {
+        "en": "Shall I update your delivery address to: {address}? Reply YES to confirm.",
+        "hinglish": "Kya main aapka delivery address update kar doon: {address}? Confirm karne ke liye YES likhiye.",
+        "hi": "क्या मैं आपका डिलीवरी पता अपडेट कर दूँ: {address}? पक्का करने के लिए YES लिखिए।",
+        "ta": "உங்கள் டெலிவரி முகவரியை இதற்கு மாற்றட்டுமா: {address}? உறுதிப்படுத்த YES என்று அனுப்புங்கள்.",
+    },
+    "address_updated": {
+        "en": "Done, your address is updated.",
+        "hinglish": "Ho gaya, aapka address update ho gaya hai.",
+        "hi": "हो गया, आपका पता अपडेट हो गया है।",
+        "ta": "முடிந்தது, உங்கள் முகவரி புதுப்பிக்கப்பட்டது.",
+    },
     "ask_when": {
         "en": "Which day and time slot would you like? We can deliver from today up to 3 days ahead (not on Sundays), in the morning, afternoon or evening.",
         "hinglish": "Kaunsa din aur slot chahiye? Hum aaj se 3 din tak (Sunday chhodkar) subah, dopahar ya shaam ko deliver kar sakte hain.",
@@ -112,6 +160,17 @@ T: Final[dict[str, dict[str, str]]] = {
 }
 
 
+FIELD_WORDS: Final[dict[str, dict[str, str]]] = {
+    "en": {"line1": "the full address", "house_number": "the house or flat number",
+           "landmark": "a nearby landmark", "pincode": "the 6-digit pincode"},
+    "hinglish": {"line1": "poora address", "house_number": "ghar ya flat number",
+                 "landmark": "paas ka landmark", "pincode": "6 digit ka pincode"},
+    "hi": {"line1": "पूरा पता", "house_number": "घर या फ्लैट नंबर",
+           "landmark": "पास का लैंडमार्क", "pincode": "6 अंकों का पिनकोड"},
+    "ta": {"line1": "முழு முகவரி", "house_number": "வீடு அல்லது பிளாட் எண்",
+           "landmark": "அருகிலுள்ள அடையாளம்", "pincode": "6 இலக்க பின்கோடு"},
+}  # fmt: skip
+
 # Every opening ends with how to stop. The keyword is the English word STOP in every language, so
 # the opt-out never depends on a native-language phrase we have not had checked.
 STOP_HINT: Final[dict[str, str]] = {
@@ -135,5 +194,10 @@ def render(key: str, lang: Lang | None, **fields: str) -> str:
     chosen = lang if lang in LANGS else "en"
     if "slot" in fields and fields["slot"] in SLOT_WORDS["en"]:
         fields = {**fields, "slot": SLOT_WORDS[chosen][fields["slot"]]}
+    if "missing" in fields:  # "pincode|landmark" -> the customer's own words for each field
+        fields = {
+            **fields,
+            "missing": ", ".join(FIELD_WORDS[chosen][m] for m in fields["missing"].split("|") if m),
+        }
     text = T[key][chosen].format(**fields)
     return f"{text} {STOP_HINT[chosen]}" if key.startswith("open_") else text

@@ -51,6 +51,7 @@ class Shipment:
     next_attempt: NextAttempt | None
     opted_out: bool
     timeline: tuple[TimelineEntry, ...]
+    address: Mapping[str, Any] = field(repr=False, default_factory=dict)  # PII
 
 
 @dataclass(frozen=True)

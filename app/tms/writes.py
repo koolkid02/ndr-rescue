@@ -92,6 +92,8 @@ class RescheduleWriter:
         change_no = len(done)  # persisted: how many automatic bookings have already landed
         key = idempotency_key(ndr_id, ACTION, change_no, {"date": day.isoformat(), "slot": slot})
 
+        if any(r.last_error_code == VERIFY_MISMATCH for r in rows):
+            return Outcome("handoff", "tms_state_unclear")  # we cannot trust what the TMS shows: the desk
         same = next((r for r in rows if r.key == key), None)
         if same is not None:  # a replayed confirmation, or a retry after a crash
             if same.status == "succeeded":
@@ -101,8 +103,6 @@ class RescheduleWriter:
             return self._run(same)
         if done and (done[-1].payload["date"], done[-1].payload["slot"]) == (day.isoformat(), slot):
             return Outcome("succeeded", "replayed", True)  # asked for what is already booked: no write
-        if any(r.last_error_code == VERIFY_MISMATCH for r in rows):
-            return Outcome("handoff", "tms_state_unclear")
         if any(r.status in ("pending", "sent") for r in rows):
             return Outcome("unknown", "other_write_unsettled")  # may have landed: never stack another
         if change_no > MAX_AUTOMATIC_CHANGES:

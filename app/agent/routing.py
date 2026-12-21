@@ -23,7 +23,7 @@ class Tool(StrEnum):
     DESK = "desk"
 
 
-BUILT = frozenset({Tool.OPT_OUT, Tool.RESCHEDULE})
+BUILT = frozenset({Tool.OPT_OUT, Tool.RESCHEDULE, Tool.ADDRESS_UPDATE})
 
 # What a failed delivery usually needs, used only when the customer's message says nothing specific.
 REASON_DEFAULT: dict[str, Tool] = {
@@ -46,7 +46,7 @@ class Route:
     why: str  # "claim" when the message decided it, "reason_default" when the NDR reason did
 
 
-def _address_claim(f: SafeFields) -> bool:
+def address_claim(f: SafeFields) -> bool:
     """A landmark or city is address talk on its own. A pincode or house number could also be part of
     a date ("23/12", "2 din baad"), so those only count when the message names no day or slot."""
     strong = f.has_landmark or f.has_city
@@ -66,7 +66,7 @@ def route(f: SafeFields, *, reason_code: str, stage: str, date_reason: str, part
     Address outranks a date because a new slot on a wrong address fails again."""
     if f.opt_out == "opt_out":
         return Route(Tool.OPT_OUT, "opt_out", "claim")
-    if _address_claim(f):
+    if address_claim(f):
         return Route(Tool.ADDRESS_UPDATE, "address", "claim")
     if _reschedule_claim(f, stage, date_reason):
         return Route(Tool.RESCHEDULE, "reschedule", "claim")

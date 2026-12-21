@@ -43,6 +43,12 @@ _PIN_CUE_BEFORE = regex.compile(
     r"పిన్\s?కోడ్|పిన్‌కోడ్|పిన్|ಪಿನ್\s?ಕೋಡ್|ಪಿನ್ಕೋಡ್|ಪಿನ್)\s*[:\-]?\s*$",
     regex.I,
 )
+# "pincode 5600": a pincode cue followed by a number that is not six digits is a bad pincode, not nothing
+_PIN_CUE_NUMBER = regex.compile(
+    r"(?:pin\s?-?\s?code|pincode|pin|पिन\s?कोड|पिनकोड|पिन|பின்\s?கோடு|பின்கோடு|"
+    r"పిన్\s?కోడ్|పిన్‌కోడ్|పిన్|ಪಿನ್\s?ಕೋಡ್|ಪಿನ್ಕೋಡ್|ಪಿನ್)\s*[:\-]?\s*(\d{3,9})(?!\d)",
+    regex.I,
+)
 _SCRUB = [regex.compile(p) for p in (rec.PHONE_RX, rec.AADHAAR_RX, rec.CARD_RX, rec.LONGNUM_RX)]
 _CLAUSE = regex.compile(r"[,;.\n।]")
 
@@ -84,6 +90,13 @@ def extract_address(text: str) -> AddressResult:
     for m in pin6:
         cue = _PIN_CUE_BEFORE.search(s[: m.start()])
         removals.append((cue.start() if cue else m.start(), m.end()))
+
+    if fmt == "none":
+        bad = _PIN_CUE_NUMBER.search(s)
+        if bad and len(bad.group(1)) != 6:
+            fmt = "invalid_format"
+            rules.append("ADDR-PIN-BAD-02")
+            removals.append((bad.start(), bad.end()))
 
     # landmark (first one if several)
     lms = cues.find_landmarks(s)

@@ -15,6 +15,7 @@ class Settings:
     phone_hash_key: str = ""
     db_path: str = ":memory:"
     raw_retention_days: int = 30  # to agree with Dellivery
+    recover_interval_seconds: float = 60.0  # how often unsettled TMS writes are retried; 0 turns it off
 
     @classmethod
     def from_env(cls) -> Settings:
@@ -25,4 +26,5 @@ class Settings:
             phone_hash_key=e.get("PHONE_HASH_KEY", ""),
             db_path=e.get("DB_PATH", ":memory:"),
             raw_retention_days=int(e.get("RAW_TEXT_RETENTION_DAYS", "30")),
+            recover_interval_seconds=float(e.get("RECOVER_INTERVAL_SECONDS", "60")),
         )

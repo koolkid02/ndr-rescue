@@ -16,7 +16,12 @@ AWB, NDR = "DLVHOOK0001", "NDRHOOK0001"
 
 class Env:
     def __init__(
-        self, *, lang: str | None = "hinglish", reason: str = "CUSTOMER_NOT_REACHABLE", enabled: bool = True
+        self,
+        *,
+        lang: str | None = "hinglish",
+        reason: str = "CUSTOMER_NOT_REACHABLE",
+        enabled: bool = True,
+        recover_every: float = 0,
     ):
         self.clock = FakeClock()
         self.fake = FakeTms(today=MON, clock=self.clock, api_key=KEY)
@@ -24,7 +29,9 @@ class Env:
         self.fake.add_ndr(AWB, NDR, reason_code=reason)
         self.fake.ndrs[0]["customer"]["preferred_language"] = lang
         self.today = [MON]
-        settings = Settings(eval_hooks_enabled=enabled, phone_hash_key="test-hash-key")
+        settings = Settings(
+            eval_hooks_enabled=enabled, phone_hash_key="test-hash-key", recover_interval_seconds=recover_every
+        )
         self.app = create_app(
             settings,
             transport_factory=lambda: self.fake,

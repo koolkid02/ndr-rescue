@@ -8,8 +8,10 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from datetime import date
 
+from app.agent.address_flow import DEFAULT_NEEDS
 from app.agent.decide import Booked, Context
 from app.privacy.scripts import Lang
+from app.tms.address_writes import AddressWriter
 from app.tms.client import TmsClient
 from app.tms.writes import OptOutWriter, RescheduleWriter
 
@@ -30,6 +32,7 @@ class Conversation:
     client: TmsClient = field(repr=False)
     writer: RescheduleWriter = field(repr=False)
     optout: OptOutWriter = field(repr=False)
+    addr_writer: AddressWriter = field(repr=False)
     language: Lang | None = None  # None until known: the first message goes out bilingual
     stage: Stage = "asking"
     proposal: Booked | None = None
@@ -40,6 +43,12 @@ class Conversation:
     changes_used: int = 0
     unclear: int = 0
     amount: int = 0
+    # the address sub-flow: confirm_file -> collect -> confirm_new -> writing -> done (none when not in it)
+    addr_stage: str = "none"
+    address_ok: bool = True  # False on an ADDRESS_ISSUE case until the address is confirmed or corrected
+    needs: frozenset[str] = field(default_factory=lambda: frozenset(DEFAULT_NEEDS))
+    bad_pincodes: int = 0
+    addr_changes: int = 0
 
     def context(self, today: date) -> Context:
         return Context(
@@ -52,4 +61,8 @@ class Conversation:
             booked=self.booked,
             changes_used=self.changes_used,
             unclear=self.unclear,
+            addr_stage=self.addr_stage,
+            address_ok=self.address_ok,
+            bad_pincodes=self.bad_pincodes,
+            addr_changes=self.addr_changes,
         )

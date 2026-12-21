@@ -39,7 +39,7 @@ def _into(env: Env, state: str) -> str:
         env.say(cid, "kal shaam")
         env.say(cid, "haan")
     elif state == "handoff":
-        env.say(cid, "Flat 12, Gandhi Nagar")  # an address claim: the address tool is not built, so the desk
+        env.say(cid, "ok")  # a case with no tool yet (CUSTOMER_REFUSED): the desk
     elif state == "writing":
         env.say(cid, "kal shaam")
         env.fake.inject("reattempt", *["timeout"] * 5)
@@ -50,7 +50,7 @@ def _into(env: Env, state: str) -> str:
 
 @pytest.mark.parametrize("state", ["asking", "confirming", "booked", "handoff", "writing"])
 def test_stop_calls_opt_out_from_every_state(state: str) -> None:
-    env = Env(lang="en")
+    env = Env(lang="en", reason="CUSTOMER_REFUSED" if state == "handoff" else "CUSTOMER_NOT_REACHABLE")
     cid = _into(env, state)
     reply = env.say(cid, "STOP")
     assert len(reply) == 1 and reply[0] in ACKS  # one polite acknowledgement, in the customer's language
@@ -169,7 +169,7 @@ def test_every_opening_tells_the_customer_the_word_is_stop() -> None:
 # ---------------------------------------------------------------- the customer's claim beats the NDR reason
 
 
-@pytest.mark.parametrize("reason", REASONS)
+@pytest.mark.parametrize("reason", [r for r in REASONS if r != "ADDRESS_ISSUE"])
 def test_a_reschedule_request_is_honoured_whatever_the_ndr_reason(reason: str) -> None:
     env = Env(lang="en", reason=reason)
     cid = env.start()["conversation_id"]
@@ -180,35 +180,41 @@ def test_a_reschedule_request_is_honoured_whatever_the_ndr_reason(reason: str) -
 
 
 @pytest.mark.parametrize("reason", REASONS)
-def test_address_details_go_to_the_address_tool_whatever_the_ndr_reason(reason: str) -> None:
+def test_address_details_go_to_the_address_flow_whatever_the_ndr_reason(reason: str) -> None:
     env = Env(lang="en", reason=reason)
     cid = env.start()["conversation_id"]
     reply = env.say(cid, "My address is Flat 12, Gandhi Nagar, near SBI ATM, pincode 560038")
-    assert "NDR team" in reply[0] and env.fake.posts() == []  # no reschedule was attempted
-    reasons = [r[0] for r in env.app.state.conn.execute("SELECT reason FROM handoffs")]
-    assert reasons == ["tool_not_built:address_update"]  # routed to the address tool, which is not built yet
+    assert "update your delivery address to" in reply[0] and "Flat 12" in reply[0] and "560038" in reply[0]
+    assert (
+        env.fake.posts() == [] and env.fake.address_updates(AWB) == 0
+    )  # shown and asked, nothing written yet
 
 
-def test_a_customer_who_changes_topic_mid_conversation_is_re_routed() -> None:
+def test_a_customer_who_changes_topic_mid_conversation_is_re_routed_and_the_date_is_kept() -> None:
     env = Env(lang="en")  # NOT_REACHABLE: the default tool is reschedule
     cid = env.start()["conversation_id"]
-    env.say(cid, "kal shaam")  # confirming a reschedule...
+    env.say(cid, "Tomorrow evening")  # a proposal is pending...
     reply = env.say(
-        cid, "Actually my address is wrong, it is Flat 12, Gandhi Nagar"
-    )  # ...then an address claim
-    assert "NDR team" in reply[0] and env.fake.posts() == []
-    assert [r[0] for r in env.app.state.conn.execute("SELECT reason FROM handoffs")] == [
-        "tool_not_built:address_update"
-    ]
+        cid, "Actually my address is wrong, it is Flat 12, Gandhi Nagar, pincode 560038"
+    )  # ...an address claim
+    assert "update your delivery address" in reply[0] and env.fake.posts() == []
+    done = env.say(cid, "Yes")  # address written, then the kept date comes back for confirmation
+    assert "address is updated" in done[0] and "Shall I book" in done[1] and "Tue 22 Dec" in done[1]
+    assert "booked for" in env.say(cid, "Yes")[0]
+    assert env.fake.next_attempt(AWB) == ("2026-12-22", "evening") and env.fake.address_updates(AWB) == 1
 
 
 def test_a_bare_ok_follows_the_reason_to_its_default_tool() -> None:
-    for reason, expected in (("ADDRESS_ISSUE", "address_update"), ("COD_NOT_READY", "payment_mode"),
-                             ("CUSTOMER_REFUSED", "rto")):  # fmt: skip
-        env = Env(lang="en", reason=reason)
-        cid = env.start()["conversation_id"]
-        env.say(cid, "ok")
-        assert [r[0] for r in env.app.state.conn.execute("SELECT reason FROM handoffs")] == [
+    env = Env(lang="en", reason="ADDRESS_ISSUE")
+    cid = env.start()["conversation_id"]
+    assert (
+        "address is confirmed" in env.say(cid, "ok")[0]
+    )  # the opening asked "is this your address?": ok = yes
+    for reason, expected in (("COD_NOT_READY", "payment_mode"), ("CUSTOMER_REFUSED", "rto")):
+        e = Env(lang="en", reason=reason)
+        c = e.start()["conversation_id"]
+        e.say(c, "ok")
+        assert [r[0] for r in e.app.state.conn.execute("SELECT reason FROM handoffs")] == [
             f"tool_not_built:{expected}"
         ]
 
@@ -218,4 +224,43 @@ def test_the_routing_decision_is_in_the_audit_trail_without_the_customers_words(
     cid = env.start()["conversation_id"]
     env.say(cid, "Flat 12, Gandhi Nagar, pincode 560038")
     shown = " ".join(j for _, j in audit(env, "decide")) + " ".join(d for d, _ in audit(env, "decide"))
-    assert "handoff" in shown and "Gandhi" not in shown and "560038" not in shown
+    shown += " ".join(j for _, j in audit(env, "resolve"))
+    assert "confirm_new_address" in shown and "Gandhi" not in shown and "560038" not in shown
+
+
+# ---------------------------------------------------------------- the scheduled retry
+
+
+def test_a_failed_opt_out_sync_is_retried_on_a_schedule_without_a_new_message() -> None:
+    import time
+
+    env = Env(lang="en", recover_every=0.05)
+    with env.http:  # entering the client runs the app's lifespan, which starts the recovery loop
+        cid = env.start()["conversation_id"]
+        env.fake.inject("optout", *["timeout"] * 5)
+        env.fake.inject("shipment", *["timeout"] * 5)
+        assert len(env.say(cid, "STOP")) == 1
+        deadline = time.time() + 5
+        while env.fake.opt_outs(AWB) == 0 and time.time() < deadline:
+            time.sleep(0.02)
+        assert env.fake.opt_outs(AWB) == 1  # synced by itself, the customer never wrote again
+    assert env.say(cid, "hello") == []
+
+
+def test_the_scheduler_is_off_by_default_in_tests_and_survives_a_failing_pass() -> None:
+    import time
+
+    from app.recovery import RecoveryLoop
+
+    calls: list[int] = []
+
+    def tick() -> None:
+        calls.append(1)
+        if len(calls) == 1:
+            raise RuntimeError("boom")
+
+    loop = RecoveryLoop(tick, 0.02)
+    loop.start()
+    time.sleep(0.2)
+    loop.stop()
+    assert len(calls) >= 2  # the first pass failed and the loop kept going

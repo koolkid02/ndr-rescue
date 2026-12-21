@@ -11,13 +11,15 @@ from collections.abc import Callable
 from datetime import UTC, datetime
 from typing import Any
 
+from app.agent.address_flow import DEFAULT_NEEDS, needs_from_remark
 from app.agent.conversation import Conversation
-from app.agent.graph import Runtime, TurnState, build_graph, handoff, perform_opt_out
+from app.agent.graph import Runtime, TurnState, build_graph, compose, handoff, perform_opt_out
 from app.agent.resolve.intent import detect_opt_out
 from app.config import Settings
 from app.db import conversations as db
 from app.messages.templates import render
 from app.privacy.scripts import Lang
+from app.tms.address_writes import AddressWriter
 from app.tms.client import HttpTmsClient
 from app.tms.errors import TmsError, TmsNotFound
 from app.tms.models import Transport
@@ -26,7 +28,11 @@ from app.tms.writes import OptOutWriter, RescheduleWriter
 
 log = logging.getLogger("ndr.service")
 
-_OPENINGS = {"CUSTOMER_NOT_REACHABLE": "open_reach", "FUTURE_DELIVERY_REQUESTED": "open_future"}
+_OPENINGS = {
+    "CUSTOMER_NOT_REACHABLE": "open_reach",
+    "FUTURE_DELIVERY_REQUESTED": "open_future",
+    "ADDRESS_ISSUE": "open_address",
+}
 _KNOWN_LANGS = ("en", "hinglish", "hi", "ta", "te", "kn")
 
 
@@ -75,6 +81,7 @@ class ConversationService:
                 known.api_key, known.client = api_key, client
                 known.writer = RescheduleWriter(client, conn, now=self._rt.clock)
                 known.optout = OptOutWriter(client, conn)
+                known.addr_writer = AddressWriter(client, conn, now=self._rt.clock)
                 return case_id, self._opening(known) if known.stage == "asking" else []
 
             lang: Lang | None = ndr.preferred_language if ndr.preferred_language in _KNOWN_LANGS else None  # type: ignore[assignment]
@@ -84,7 +91,13 @@ class ConversationService:
                 phone_hash=phash, api_key=api_key, client=client,
                 writer=RescheduleWriter(client, conn, now=self._rt.clock),
                 optout=OptOutWriter(client, conn), language=lang, amount=ndr.cod_amount or 0,
+                addr_writer=AddressWriter(client, conn, now=self._rt.clock),
             )  # fmt: skip
+            if ndr.reason_code == "ADDRESS_ISSUE":  # confirm the address on file before anything is booked
+                conv.address_ok, conv.addr_stage = False, "confirm_file"
+                conv.needs = needs_from_remark(ndr.courier_remark)
+            else:
+                conv.needs = frozenset(DEFAULT_NEEDS)
             self._rt.conversations[case_id] = conv
             if db.opted_out(conn, phash) or self._shipment_opted_out(client, ndr.awb):
                 db.add_opt_out(conn, phash, case_id, now)
@@ -104,8 +117,11 @@ class ConversationService:
 
     def _opening(self, conv: Conversation) -> list[str]:
         key = _OPENINGS.get(conv.reason_code, "open_other")
-        text = render(key, conv.language, brand=conv.brand, item=conv.item, amount=str(conv.amount))
-        db.add_agent_message(self._rt.conn, conv.case_id, text, conv.language, self._rt.clock())
+        extra = {"address": "file"} if key == "open_address" else {}
+        template, text = compose(self._rt, conv, key, extra)
+        db.add_agent_message(
+            self._rt.conn, conv.case_id, template, conv.language, self._rt.clock(), rendered=text
+        )
         db.set_case(self._rt.conn, conv.case_id, "messaged")
         return [text]
 
@@ -144,3 +160,4 @@ class ConversationService:
             for conv in self._rt.conversations.values():
                 conv.writer.recover()
                 conv.optout.recover()
+                conv.addr_writer.recover()

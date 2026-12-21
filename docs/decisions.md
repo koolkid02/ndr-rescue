@@ -84,15 +84,31 @@ silent for good (no second acknowledgement, no reply to anything later).
 
 ## D10. Routing follows what the customer claims, not only the NDR reason
 app/agent/routing.py maps a message to a tool: STOP first, then address, then reschedule; with no
-recognisable claim the NDR reason picks the default tool. A claim for a tool that is not built yet goes
-to the desk with the tool's name as the reason (tool_not_built:address_update), so every gap is visible
-in the audit trail.
-- Choices to confirm: (1) a reschedule request on an ADDRESS_ISSUE case is honoured without fixing the
-  address first; (2) a message with both an address and a date goes to the address tool, because a new
-  slot on a wrong address fails again.
+recognisable claim the NDR reason picks the default tool. A claim for a tool that is not built goes to
+the desk with the tool's name as the reason (tool_not_built:payment_mode), so every gap is countable.
+- Built: opt-out, reschedule, address update. Not built: payment mode, RTO.
 - Known weakness: abuse, off-topic, "can't pay cash" and "never ordered" have no recogniser, and a date
   word inside off-topic text ("cricket score today") is read as a reschedule claim. Strict xfail tests
-  track each one.
+  track each one; the LLM layer (D11) is the planned fix.
+
+## D12. Address update (decided)
+- **Address case: confirm before booking.** On ADDRESS_ISSUE the opening shows the address on file and
+  asks if it is correct. If yes, book. If no, fix it first. A booking request that arrives before the
+  address is confirmed keeps its date, confirms the address first, then offers that date.
+- **Address and date in one message: address first, keep the date, then book it.**
+- **What to ask for** comes from the courier remark, read in code and never sent to a model: pincode
+  mismatch asks for the pincode, house number missing for the number, landmark needed for a landmark.
+  Anything else asks for the full address. Parts add up across messages.
+- **Confirm before writing, check before writing.** The new address is shown and the customer says
+  yes; the pincode is checked with the TMS (`valid` and `serviceable`); the write is idempotent and is
+  read back field by field. A lost response is settled by comparing the shipment's address, since the
+  endpoint takes no note.
+- **Bad pincodes: the second one goes to the desk** (the team's proposal, still unconfirmed).
+- **One automatic address update per case**; a further change goes to the desk (same rule as bookings).
+- **No address ever lands in a non-PII place:** agent messages keep the `{address}` placeholder in the
+  trail and the real text only in the PII table; the write row holds an address id; the pincode is
+  redacted from request logs (a test caught that leak).
+- Typed text only. A WhatsApp location pin is not handled yet.
 
 ## D11. Where an LLM may help (proposal, not built)
 Principle: PII handling is deterministic; conversation may use an LLM.
@@ -104,3 +120,10 @@ Principle: PII handling is deterministic; conversation may use an LLM.
   ADDRESS_ISSUE case or when an address is detected, so in those cases routing stays deterministic. Its
   answer is a closed enum validated by code. It may only escalate toward safety (STOP, a person): it can
   never turn a deterministic opt-out into "no". Every call is logged without the text.
+
+## D13. Unsettled TMS writes are retried on a schedule
+A background loop calls recover() every RECOVER_INTERVAL_SECONDS (default 60, 0 = off), so a failed
+opt-out sync, an unconfirmed booking or an unconfirmed address is retried without a new message. The
+STOP itself is local and immediate. Limitation: per-request TMS keys are memory-only by rule, so a
+process restart loses the ability to retry until the customer or the desk acts; a deployment key for the
+TMS would close that.

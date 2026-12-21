@@ -55,7 +55,7 @@ class FakeTms:
         self.today, self.clock, self._key = today, clock, api_key
         self.shipments: dict[str, dict[str, Any]] = {}
         self.ndrs: list[dict[str, Any]] = []
-        self.serviceable: set[str] = {"560038", "400021"}
+        self.serviceable: set[str] = {"560038", "400021", "400013", "226010", "110016", "641012", "560001"}
         self.requests: list[Recorded] = []
         self.on_request: Callable[[Request], None] | None = None  # called before a write is applied
         self.after_apply: Callable[[str], None] | None = None  # called right after a write is applied
@@ -68,7 +68,8 @@ class FakeTms:
     def add_shipment(self, awb: str) -> None:
         self.shipments[awb] = {
             "awb": awb, "brand": "Wakefit", "status": "NDR", "payment_mode": "COD", "cod_amount": 399,
-            "address": {"line1": "x", "city": "y", "pincode": "z"}, "next_attempt": None,
+            "address": {"line1": "108, Civil Lines", "landmark": None, "city": "Mumbai", "pincode": "400013"},
+            "next_attempt": None,
             "opted_out": False,
             "timeline": [{"at": "t0", "event": "DELIVERY_FAILED", "detail": "CUSTOMER_NOT_REACHABLE"}],
         }  # fmt: skip
@@ -88,6 +89,12 @@ class FakeTms:
 
     def opt_outs(self, awb: str) -> int:
         return sum(1 for e in self.shipments[awb]["timeline"] if e["event"] == "CUSTOMER_OPTED_OUT")
+
+    def address_updates(self, awb: str) -> int:
+        return sum(1 for e in self.shipments[awb]["timeline"] if e["event"] == "ADDRESS_UPDATED")
+
+    def address(self, awb: str) -> dict[str, Any]:
+        return dict(self.shipments[awb]["address"])
 
     def applied(self, awb: str) -> int:
         """How many re-attempt entries are in the shipment's timeline: 1 means booked exactly once."""
@@ -111,6 +118,7 @@ class FakeTms:
         route = (
             "reattempt" if req.method == "POST" and parts[-1] == "reattempt"
             else "optout" if req.method == "POST" and parts[-1] == "opt-out"
+            else "address" if req.method == "POST" and parts[-1] == "address"
             else "shipment" if parts[:2] == ["v1", "shipments"]
             else "pincode" if parts[:2] == ["v1", "pincodes"]
             else "ndr"
@@ -157,7 +165,41 @@ class FakeTms:
             return Response(200, {}, self.shipments[awb])
         if route == "optout":
             return self._opt_out(awb, req)
+        if route == "address":
+            return self._address(awb, req)
         return self._reattempt(awb, req)
+
+    def _address(self, awb: str, req: Request) -> Response:
+        body = req.json or {}
+        key = req.headers.get("Idempotency-Key")
+        if key and key in self._idem:
+            return Response(200, {}, self._idem[key])  # replay: the first answer, nothing written
+        if not body.get("line1"):
+            return _err(422, "BAD_ADDRESS", "line1 is required")
+        pin = str(body.get("pincode", ""))
+        if not (len(pin) == 6 and pin.isdigit()):
+            return _err(422, "BAD_PINCODE", "pincode must be 6 digits")
+        if pin not in self.serviceable:
+            return _err(422, "NOT_SERVICEABLE", "We do not deliver to this pincode")
+        if self.on_request:
+            self.on_request(req)
+        ship = self.shipments[awb]
+        self._n += 1
+        ship["address"] = {k: body.get(k) for k in ("line1", "landmark", "city", "pincode")}
+        ship["timeline"].append(
+            {"at": f"t{self._n}", "event": "ADDRESS_UPDATED", "detail": f"{body['line1']}, {pin}"}
+        )
+        answer = {
+            "awb": awb,
+            "status": ship["status"],
+            "address": ship["address"],
+            "opted_out": ship["opted_out"],
+        }
+        if key:
+            self._idem[key] = answer
+        if self.after_apply:
+            self.after_apply(awb)
+        return Response(200, {}, answer)
 
     def _opt_out(self, awb: str, req: Request) -> Response:
         key = req.headers.get("Idempotency-Key")

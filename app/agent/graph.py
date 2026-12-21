@@ -15,10 +15,13 @@ from typing import Any, TypedDict
 
 from langgraph.graph import END, START, StateGraph
 
+from app.agent import address_actions
+from app.agent.address_flow import AddressView
 from app.agent.conversation import Conversation
 from app.agent.decide import Action, Booked, decide
 from app.agent.resolve.dates import today_ist
 from app.agent.resolve.resolver import SafeFields, resolve
+from app.agent.routing import address_claim
 from app.agent.rules import RuleViolation
 from app.db import conversations as db
 from app.messages.templates import fmt_date, render
@@ -37,6 +40,7 @@ class TurnState(TypedDict, total=False):
     blocked: bool
     block_reason: str | None
     fields: SafeFields
+    view: AddressView
     date_reason: str
     action: Action
     reply_keys: list[tuple[str, dict[str, str]]]
@@ -103,9 +107,15 @@ def build_graph(rt: Runtime) -> Any:
         if f.confirmation != "unknown":
             found.append(("intent", f"confirm:{f.confirmation}", by["confirmation"].rule_id))
         db.add_resolved_entities(rt.conn, state["message_id"], found)
-        audit(conv, state, "resolve", "ok", {"date": by["date"].outcome, "opt_out": f.opt_out,
-                                              "confirmation": f.confirmation})  # fmt: skip
-        return {"fields": f, "date_reason": by["date"].outcome}
+        view = AddressView(False, (), "", False)
+        if conv.addr_stage in address_actions.ADDRESS_STAGES or address_claim(f):
+            view = address_actions.merge_typed(rt, conv, res.address, f)  # PII stays in pii_addresses
+        audit(conv, state, "resolve", "ok", {
+            "date": by["date"].outcome, "opt_out": f.opt_out, "confirmation": f.confirmation,
+            "address": {"given": view.details_given, "missing": list(view.missing),
+                        "pincode_problem": view.pincode_problem},
+        })  # fmt: skip
+        return {"fields": f, "date_reason": by["date"].outcome, "view": view}
 
     # ------------------------------------------------------------------ decide
     def decide_node(state: TurnState) -> dict[str, Any]:
@@ -117,6 +127,7 @@ def build_graph(rt: Runtime) -> Any:
             state["fields"],
             state["date_reason"],
             blocked=state.get("blocked", False),
+            view=state.get("view"),
         )
         audit(conv, state, "decide", action.kind, {"why": action.why})
         return {"action": action}
@@ -163,6 +174,11 @@ def build_graph(rt: Runtime) -> Any:
                     keys.append(("done", {"date": fmt_date(conv.booked.day), "slot": conv.booked.slot}))
             case "checking":
                 keys.append(("checking", {}))
+            case ("confirm_address" | "address_as_is" | "ask_address" | "bad_pincode" | "pincode_not_served"
+                  | "confirm_new_address" | "address_write" | "address_settle"):  # fmt: skip
+                keys += address_actions.run(
+                    rt, conv, a, state["fields"], state["view"], state["trace_id"], handoff
+                )
             case "no_reply":
                 pass
         return {"reply_keys": keys}
@@ -170,10 +186,11 @@ def build_graph(rt: Runtime) -> Any:
     # ------------------------------------------------------------------ reply
     def reply(state: TurnState) -> dict[str, Any]:
         conv = conv_of(state)
-        base = {"brand": conv.brand, "item": conv.item, "amount": str(conv.amount)}
-        texts = [render(k, conv.language, **{**base, **extra}) for k, extra in state.get("reply_keys", [])]
-        for t in texts:
-            db.add_agent_message(rt.conn, conv.case_id, t, conv.language, rt.clock())
+        texts: list[str] = []
+        for key, extra in state.get("reply_keys", []):
+            template, shown = compose(rt, conv, key, extra)
+            db.add_agent_message(rt.conn, conv.case_id, template, conv.language, rt.clock(), rendered=shown)
+            texts.append(shown)
         if conv.language:
             db.set_case(rt.conn, conv.case_id, _case_state(conv), language=conv.language)
         audit(conv, state, "reply", "sent" if texts else "silent", {"count": len(texts)})
@@ -193,6 +210,20 @@ def build_graph(rt: Runtime) -> Any:
 
 
 # ---------------------------------------------------------------------- helpers
+
+
+def compose(rt: Runtime, conv: Conversation, key: str, extra: dict[str, str]) -> tuple[str, str]:
+    """(template, text to send). A reply that shows the customer's address keeps "{address}" in the
+    template, which is what is stored with the trail; the real text goes only to the customer."""
+    fields = {"brand": conv.brand, "item": conv.item, "amount": str(conv.amount)}
+    fields |= {k: v for k, v in extra.items() if k != "address"}
+    token = extra.get("address")
+    if token is None:
+        text = render(key, conv.language, **fields)
+        return text, text
+    template = render(key, conv.language, **fields, address="{address}")
+    shown = render(key, conv.language, **fields, address=address_actions.address_text(rt, conv, token))
+    return template, shown
 
 
 def _case_state(conv: Conversation) -> str:

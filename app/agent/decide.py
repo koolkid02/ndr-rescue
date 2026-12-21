@@ -10,12 +10,15 @@ from dataclasses import dataclass
 from datetime import date
 from typing import Literal
 
+from app.agent.address_flow import MAX_BAD_PINCODES, AddressView
 from app.agent.resolve.resolver import SafeFields
 from app.agent.routing import BUILT, Tool, route
 
 Kind = Literal[
     "opt_out", "handoff", "handoff_change", "propose", "write", "ask_when", "ask_day", "ask_slot",
     "invalid_date", "clarify", "ack_booked", "checking", "no_reply",
+    "confirm_address", "address_as_is", "ask_address", "bad_pincode", "pincode_not_served",
+    "confirm_new_address", "address_write", "address_settle",
 ]  # fmt: skip
 
 MAX_UNCLEAR = 2
@@ -39,6 +42,10 @@ class Context:
     booked: Booked | None = None
     changes_used: int = 0
     unclear: int = 0
+    addr_stage: str = "none"
+    address_ok: bool = True
+    bad_pincodes: int = 0
+    addr_changes: int = 0
 
 
 @dataclass(frozen=True)
@@ -49,7 +56,9 @@ class Action:
     why: str = ""  # a rule or reason name, never customer words
 
 
-def decide(ctx: Context, f: SafeFields, date_reason: str, *, blocked: bool = False) -> Action:
+def decide(
+    ctx: Context, f: SafeFields, date_reason: str, *, blocked: bool = False, view: AddressView | None = None
+) -> Action:
     """One customer message in, one action out. STOP is checked first, in every stage and for every
     NDR reason, before anything else can intercept the message."""
     if ctx.stage == "opted_out":
@@ -65,12 +74,45 @@ def decide(ctx: Context, f: SafeFields, date_reason: str, *, blocked: bool = Fal
     if ctx.stage == "writing":
         return Action("checking", why="write_unsettled")  # never say "done" until the TMS shows it
 
+    view = view or AddressView(False, (), "", False)
+    if ctx.addr_stage == "writing":
+        return Action("address_settle", why="write_unsettled")
+    if ctx.addr_stage == "confirm_file":  # we showed the address on file and asked if it is right
+        if view.details_given:
+            return _address_progress(ctx, view)  # they corrected it instead of confirming
+        if f.confirmation == "yes":
+            return Action("address_as_is", why="confirmed")
+        if f.confirmation == "no":
+            return Action("ask_address", why="declined_file_address")
+        return _unclear(ctx, "confirm_address")
+    if ctx.addr_stage == "collect":
+        return _address_progress(ctx, view) if view.details_given else _unclear(ctx, "ask_address")
+    if ctx.addr_stage == "confirm_new":  # we showed what we are about to write and asked
+        if view.details_given:
+            return _address_progress(ctx, view)
+        if f.confirmation == "yes":
+            return Action("address_write", why="confirmed")
+        if f.confirmation == "no":
+            return Action("ask_address", why="declined_new_address")
+        return _unclear(ctx, "confirm_new_address")
+
     partial = ctx.partial_day is not None or ctx.partial_slot is not None
     r = route(f, reason_code=ctx.reason_code, stage=ctx.stage, date_reason=date_reason, partial=partial)
-    if r.tool not in BUILT:
-        return Action("handoff", why=f"tool_not_built:{r.tool}")  # named, so the gap is countable
-    if r.tool is not Tool.RESCHEDULE:
-        return Action("handoff", why=f"no_route:{r.tool}")
+    tool = r.tool
+    if tool is Tool.ADDRESS_UPDATE:
+        if view.details_given:
+            if ctx.addr_changes >= 1:
+                return Action("handoff_change", why="address_change_limit")
+            return _address_progress(ctx, view)  # address first; any date they gave is kept
+        if not ctx.address_ok:
+            return Action("confirm_address", why="reason_default")
+        tool = Tool.RESCHEDULE  # the address is settled: carry on with the booking
+    if tool is Tool.RESCHEDULE and ctx.reason_code == "ADDRESS_ISSUE" and not ctx.address_ok:
+        return Action("confirm_address", why="address_first")  # confirm the address before booking
+    if tool not in BUILT:
+        return Action("handoff", why=f"tool_not_built:{tool}")  # named, so the gap is countable
+    if tool is not Tool.RESCHEDULE:
+        return Action("handoff", why=f"no_route:{tool}")
 
     new_day = f.date if not isinstance(f.date, str) else None
     new_slot = f.slot if f.slot != "unknown" else None
@@ -108,7 +150,22 @@ def decide(ctx: Context, f: SafeFields, date_reason: str, *, blocked: bool = Fal
     return _unclear(ctx)
 
 
-def _unclear(ctx: Context) -> Action:
+def _address_progress(ctx: Context, view: AddressView) -> Action:
+    if view.pincode_problem in ("invalid", "not_served"):
+        if ctx.bad_pincodes + 1 >= MAX_BAD_PINCODES:
+            return Action("handoff", why="bad_pincode_limit")
+        return Action(
+            "bad_pincode" if view.pincode_problem == "invalid" else "pincode_not_served",
+            why=view.pincode_problem,
+        )
+    if view.pincode_problem == "unverified":
+        return Action("checking", why="pincode_unverified")  # the TMS could not answer: never guessed
+    if view.missing:
+        return Action("ask_address", why="missing:" + ",".join(view.missing))
+    return Action("confirm_new_address", why="ready")
+
+
+def _unclear(ctx: Context, repeat: Kind = "clarify") -> Action:
     if ctx.unclear + 1 >= MAX_UNCLEAR + 1:
         return Action("handoff", why="not_understood")
-    return Action("clarify", why="no_usable_details")
+    return Action(repeat, why="no_usable_details")

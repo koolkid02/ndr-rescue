@@ -11,6 +11,7 @@ import json
 import sqlite3
 import uuid
 from collections.abc import Sequence
+from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from typing import Any
 
@@ -155,14 +156,20 @@ def add_resolved_entities(
     conn.commit()
 
 
-def add_agent_message(
-    conn: sqlite3.Connection, case_id: str, text: str, language: str | None, now: datetime
-) -> None:
+def add_agent_message(conn: sqlite3.Connection, case_id: str, text: str, language: str | None, now: datetime,
+                      rendered: str | None = None) -> None:  # fmt: skip
+    """`text` is the template (placeholders like {address} unfilled) and is what the trail keeps. If the
+    sent message held personal data, `rendered` is stored in the PII table only."""
+    mid = str(uuid.uuid4())
     conn.execute(
         "INSERT INTO messages (id, case_id, sender, masked_text, guard_status, language, created_at)"
         " VALUES (?, ?, 'agent', ?, 'cleared', ?, ?)",
-        (str(uuid.uuid4()), case_id, text, language if language in _LANGS else None, _iso(now)),
+        (mid, case_id, text, language if language in _LANGS else None, _iso(now)),
     )
+    if rendered is not None and rendered != text:
+        conn.execute(
+            "INSERT INTO pii_messages VALUES (?, ?, ?)", (mid, rendered, _iso(now + timedelta(days=30)))
+        )
     conn.commit()
 
 
@@ -190,4 +197,117 @@ def opted_out(conn: sqlite3.Connection, phash: str) -> bool:
 
 def add_opt_out(conn: sqlite3.Connection, phash: str, case_id: str, now: datetime) -> None:
     conn.execute("INSERT OR IGNORE INTO opt_outs VALUES (?, ?, ?)", (phash, case_id, _iso(now)))
+    conn.commit()
+
+
+# ---------------------------------------------------------------------- addresses (all PII)
+
+
+@dataclass(frozen=True)
+class AddressRow:
+    """One version of an address. Values are hidden from repr so a log line cannot leak them."""
+
+    id: str
+    version: int
+    source: str
+    line1: str | None = field(repr=False, default=None)
+    landmark: str | None = field(repr=False, default=None)
+    city: str | None = field(repr=False, default=None)
+    pincode: str | None = field(repr=False, default=None)
+    confirmed: bool = False
+
+
+def _addr(r: tuple[Any, ...]) -> AddressRow:
+    return AddressRow(r[0], r[1], r[2], r[3], r[4], r[5], r[6], r[7] is not None)
+
+
+_ADDR_COLS = "id, version, source, line1, landmark, city, pincode, confirmed_at"
+
+
+def file_address(conn: sqlite3.Connection, awb: str) -> AddressRow | None:
+    r = conn.execute(
+        f"SELECT {_ADDR_COLS} FROM pii_addresses"
+        " WHERE shipment_awb = ? AND source = 'tms' ORDER BY version LIMIT 1",
+        (awb,),
+    ).fetchone()
+    return _addr(r) if r else None
+
+
+def open_typed_address(conn: sqlite3.Connection, awb: str) -> AddressRow | None:
+    """The address the customer is typing now: the latest typed version that is not yet confirmed."""
+    r = conn.execute(
+        f"SELECT {_ADDR_COLS} FROM pii_addresses WHERE shipment_awb = ? AND source = 'typed'"
+        " AND confirmed_at IS NULL ORDER BY version DESC LIMIT 1",
+        (awb,),
+    ).fetchone()
+    return _addr(r) if r else None
+
+
+def save_typed_address(
+    conn: sqlite3.Connection, awb: str, parts: dict[str, str | None], now: datetime
+) -> AddressRow:
+    """Merge what was just typed into the open typed version (or start a new one). Typed values win."""
+    cur = open_typed_address(conn, awb)
+    if cur is None:
+        version = conn.execute(
+            "SELECT COALESCE(MAX(version), 0) + 1 FROM pii_addresses WHERE shipment_awb = ?", (awb,)
+        ).fetchone()[0]
+        conn.execute(
+            "INSERT INTO pii_addresses (id, shipment_awb, version, source, created_at)"
+            " VALUES (?, ?, ?, 'typed', ?)",
+            (str(uuid.uuid4()), awb, version, _iso(now)),
+        )
+        cur = open_typed_address(conn, awb)
+        assert cur is not None
+    merged = {k: parts.get(k) or getattr(cur, k) for k in ("line1", "landmark", "city", "pincode")}
+    conn.execute(
+        "UPDATE pii_addresses SET line1 = ?, landmark = ?, city = ?, pincode = ? WHERE id = ?",
+        (merged["line1"], merged["landmark"], merged["city"], merged["pincode"], cur.id),
+    )
+    conn.commit()
+    row = open_typed_address(conn, awb)
+    assert row is not None
+    return row
+
+
+def discard_typed_address(conn: sqlite3.Connection, awb: str) -> None:
+    conn.execute(
+        "DELETE FROM pii_addresses WHERE shipment_awb = ? AND source = 'typed' AND confirmed_at IS NULL",
+        (awb,),
+    )
+    conn.commit()
+
+
+def address_by_id(conn: sqlite3.Connection, address_id: str) -> AddressRow:
+    return _addr(
+        conn.execute(f"SELECT {_ADDR_COLS} FROM pii_addresses WHERE id = ?", (address_id,)).fetchone()
+    )
+
+
+def confirm_address(conn: sqlite3.Connection, address_id: str, now: datetime) -> None:
+    conn.execute("UPDATE pii_addresses SET confirmed_at = ? WHERE id = ?", (_iso(now), address_id))
+    conn.commit()
+
+
+def effective_address(file: AddressRow | None, typed: AddressRow | None) -> dict[str, str | None]:
+    """What would be written: the address on file with anything typed laid over it."""
+    base = {k: getattr(file, k, None) if file else None for k in ("line1", "landmark", "city", "pincode")}
+    for k in base:
+        if typed is not None and getattr(typed, k):
+            base[k] = getattr(typed, k)
+    return base
+
+
+def format_address(parts: dict[str, str | None]) -> str:
+    return ", ".join(
+        p for p in (parts.get("line1"), parts.get("landmark"), parts.get("city"), parts.get("pincode")) if p
+    )
+
+
+def clear_typed_pincode(conn: sqlite3.Connection, awb: str) -> None:
+    conn.execute(
+        "UPDATE pii_addresses SET pincode = NULL"
+        " WHERE shipment_awb = ? AND source = 'typed' AND confirmed_at IS NULL",
+        (awb,),
+    )
     conn.commit()
