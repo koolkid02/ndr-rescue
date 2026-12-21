@@ -22,6 +22,10 @@ class Settings:
     gemini_api_key: str = field(default="", repr=False)  # from the environment only; never logged or shown
     llm_timeout_seconds: float = 1.5
     llm_min_confidence: float = 0.6
+    llm_breaker_after: int = 3  # consecutive failures before the model is skipped for a while
+    llm_thinking_budget: int | None = (
+        None  # opt-in: 0 asks Gemini to skip "thinking" (faster); unset = default
+    )
     llm_price_in_paise_per_m: float = 0.0  # price per million tokens in paise; free tier = 0
     llm_price_out_paise_per_m: float = 0.0
 
@@ -40,6 +44,8 @@ class Settings:
             gemini_api_key=e.get("GEMINI_API_KEY", ""),
             llm_timeout_seconds=float(e.get("LLM_TIMEOUT_SECONDS", "1.5")),
             llm_min_confidence=float(e.get("LLM_MIN_CONFIDENCE", "0.6")),
+            llm_breaker_after=int(e.get("LLM_BREAKER_AFTER", "3")),
+            llm_thinking_budget=int(e["LLM_THINKING_BUDGET"]) if e.get("LLM_THINKING_BUDGET") else None,
             llm_price_in_paise_per_m=float(e.get("LLM_PRICE_IN_PAISE_PER_M", "0")),
             llm_price_out_paise_per_m=float(e.get("LLM_PRICE_OUT_PAISE_PER_M", "0")),
         )

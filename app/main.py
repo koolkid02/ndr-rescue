@@ -35,8 +35,11 @@ def build_classifier(settings: Settings) -> IntentClassifier | None:
         timeout=settings.llm_timeout_seconds,
         price_in_paise_per_m=settings.llm_price_in_paise_per_m,
         price_out_paise_per_m=settings.llm_price_out_paise_per_m,
+        thinking_budget=settings.llm_thinking_budget,
     )
-    return GuardedClassifier(inner, min_confidence=settings.llm_min_confidence)
+    return GuardedClassifier(
+        inner, min_confidence=settings.llm_min_confidence, breaker_after=settings.llm_breaker_after
+    )
 
 
 def create_app(

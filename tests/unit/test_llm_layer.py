@@ -97,3 +97,16 @@ def test_settings_build_the_classifier_and_a_missing_key_is_a_startup_error() ->
 
 def test_a_result_never_carries_the_customers_text() -> None:
     assert "pay online" not in repr(IntentResult("payment", 0.9, "ok", 5, 10, 2, 0.1, "m"))
+
+
+def test_thinking_budget_is_only_sent_when_asked_for() -> None:
+    bodies: list[dict] = []  # type: ignore[type-arg]
+
+    def post(url, headers, body, timeout):  # type: ignore[no-untyped-def]
+        bodies.append(json.loads(body))
+        return 200, reply()
+
+    gemini(post).classify(req())
+    gemini(post, thinking_budget=0).classify(req())
+    assert "thinkingConfig" not in bodies[0]["generationConfig"]
+    assert bodies[1]["generationConfig"]["thinkingConfig"] == {"thinkingBudget": 0}

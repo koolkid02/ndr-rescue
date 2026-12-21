@@ -168,3 +168,10 @@ The pin cuts bad pincodes and typing, so the loop guard rarely fires; it does no
   human-reviewed. Only masked text reaches it, but for real customers a paid key (same code) is advised.
 - Rules-only baseline on the samples (first message, 279 conversations): 65.9% overall; en 67.4, hinglish
   69.0, hi 55.9, ta 70.2; about 12 ms; no cost. The with-model run needs the key and is run by the owner.
+
+- **First live run (2026-12-22): it measured the breaker, not the model.** 4 calls timed out at 1.5 s, the
+  breaker opened and 93 calls were skipped; 1 call succeeded (accuracy 65.9 -> 66.3, meaning nothing).
+  Fixes: skipped calls no longer count in latency, the breaker can be turned off for a measurement
+  (LLM_BREAKER_AFTER), calls can be paced under a free-tier rate limit (EVAL_PACE_SECONDS), and the Gemini
+  "thinking" budget is opt-in (LLM_THINKING_BUDGET=0). Whether the model can answer inside 1.5 s from this
+  network is still unmeasured; the timeout stays short and the rules stay the fallback until it is.

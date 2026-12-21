@@ -48,6 +48,7 @@ class GeminiClassifier:
         timeout: float = 1.5,
         price_in_paise_per_m: float = 0.0,
         price_out_paise_per_m: float = 0.0,
+        thinking_budget: int | None = None,
         post: Post = _urllib_post,
         clock: Callable[[], float] = time.monotonic,
     ) -> None:
@@ -58,6 +59,7 @@ class GeminiClassifier:
             post,
             clock,
         )
+        self._thinking = thinking_budget
 
     def __repr__(self) -> str:
         return f"GeminiClassifier(model={self._model!r}, key hidden)"
@@ -67,22 +69,25 @@ class GeminiClassifier:
             f"Context: language={req.language}; conversation stage={req.stage}; order reason={req.reason_code}.\n"  # noqa: E501
             f"<message>{req.text}</message>"
         )
+        config: dict[str, Any] = {
+            "temperature": 0,
+            "maxOutputTokens": 40,
+            "responseMimeType": "application/json",
+            "responseSchema": {
+                "type": "OBJECT",
+                "properties": {
+                    "intent": {"type": "STRING", "enum": list(INTENTS)},
+                    "confidence": {"type": "NUMBER"},
+                },
+                "required": ["intent", "confidence"],
+            },
+        }
+        if self._thinking is not None:  # opt-in: only sent when asked for, since model families differ
+            config["thinkingConfig"] = {"thinkingBudget": self._thinking}
         return json.dumps({
             "systemInstruction": {"parts": [{"text": SYSTEM}]},
             "contents": [{"role": "user", "parts": [{"text": prompt}]}],
-            "generationConfig": {
-                "temperature": 0,
-                "maxOutputTokens": 40,
-                "responseMimeType": "application/json",
-                "responseSchema": {
-                    "type": "OBJECT",
-                    "properties": {
-                        "intent": {"type": "STRING", "enum": list(INTENTS)},
-                        "confidence": {"type": "NUMBER"},
-                    },
-                    "required": ["intent", "confidence"],
-                },
-            },
+            "generationConfig": config,
         }).encode()  # fmt: skip
 
     def classify(self, req: IntentRequest) -> IntentResult:
