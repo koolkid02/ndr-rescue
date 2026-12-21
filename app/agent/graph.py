@@ -1,0 +1,270 @@
+"""The turn graph: guard -> resolve -> decide -> act -> reply, one customer message at a time.
+
+State holds IDs, safe fields and cleared text only. Each node looks personal details up by ID
+inside its own code (raw text, the customer's name) and never returns them. Decisions are plain
+functions (app.agent.decide); this file only wires them to the database and the TMS.
+"""
+
+from __future__ import annotations
+
+import logging
+from collections.abc import Callable
+from dataclasses import dataclass, field
+from datetime import date, datetime
+from typing import Any, TypedDict
+
+from langgraph.graph import END, START, StateGraph
+
+from app.agent.conversation import Conversation
+from app.agent.decide import Action, Booked, decide
+from app.agent.resolve.dates import today_ist
+from app.agent.resolve.resolver import SafeFields, resolve
+from app.agent.rules import RuleViolation
+from app.db import conversations as db
+from app.messages.templates import fmt_date, render
+from app.privacy.masker import mask_turn
+from app.privacy.safe_text import GuardBlocked, SafeText
+
+log = logging.getLogger("ndr.agent")
+
+
+class TurnState(TypedDict, total=False):
+    conversation_id: str
+    message_id: str
+    trace_id: str
+    language: str
+    masked_text: SafeText | None
+    blocked: bool
+    block_reason: str | None
+    fields: SafeFields
+    date_reason: str
+    action: Action
+    reply_keys: list[tuple[str, dict[str, str]]]
+    replies: list[str]
+
+
+@dataclass
+class Runtime:
+    conn: Any
+    clock: Callable[[], datetime]
+    retention_days: int
+    conversations: dict[str, Conversation] = field(default_factory=dict)
+
+    def today(self) -> date:
+        return today_ist(self.clock())
+
+
+def build_graph(rt: Runtime) -> Any:
+    def conv_of(state: TurnState) -> Conversation:
+        return rt.conversations[state["conversation_id"]]
+
+    def audit(
+        conv: Conversation, state: TurnState, node: str, decision: str, details: dict[str, Any]
+    ) -> None:
+        db.audit(rt.conn, conv.case_id, state["trace_id"], node, decision, details, rt.clock())
+
+    # ------------------------------------------------------------------ guard
+    def guard(state: TurnState) -> dict[str, Any]:
+        conv = conv_of(state)
+        raw = db.raw_text(rt.conn, state["message_id"])
+        try:
+            res = mask_turn([raw], db.customer_name(rt.conn, conv.case_id))
+        except GuardBlocked as e:
+            db.set_guard_result(rt.conn, state["message_id"], "blocked", None, e.rule_id, None)
+            audit(conv, state, "guard", "blocked", {"rule_id": e.rule_id})
+            return {"blocked": True, "block_reason": e.rule_id, "language": "unknown", "masked_text": None}
+        msg = res.messages[0]
+        db.set_guard_result(rt.conn, state["message_id"], "cleared", str(msg.text), None, msg.language)
+        db.add_pii_entities(
+            rt.conn, state["message_id"], [(d.type, d.rule_id, d.detector) for d in res.decisions]
+        )
+        audit(conv, state, "guard", "cleared", {
+            "language": msg.language,
+            "found": [[d.type, d.rule_id, d.detector, d.count] for d in res.decisions],
+        })  # fmt: skip
+        if msg.language != "unknown":
+            conv.language = msg.language  # mirror the customer from here on
+        return {"blocked": False, "language": msg.language, "masked_text": msg.text}
+
+    # ------------------------------------------------------------------ resolve
+    def resolve_node(state: TurnState) -> dict[str, Any]:
+        conv = conv_of(state)
+        raw = db.raw_text(rt.conn, state["message_id"])  # local only: nothing here reaches a model
+        res = resolve(raw, rt.today())
+        f = res.safe
+        by = {d.field: d for d in res.decisions}
+        found: list[tuple[str, str, str]] = []
+        if not isinstance(f.date, str):
+            found.append(("date", f.date.isoformat(), by["date"].rule_id))
+        if f.slot != "unknown":
+            found.append(("slot", f.slot, by["slot"].rule_id))
+        if f.opt_out != "none":
+            found.append(("intent", f"opt_out:{f.opt_out}", by["opt_out"].rule_id))
+        if f.confirmation != "unknown":
+            found.append(("intent", f"confirm:{f.confirmation}", by["confirmation"].rule_id))
+        db.add_resolved_entities(rt.conn, state["message_id"], found)
+        audit(conv, state, "resolve", "ok", {"date": by["date"].outcome, "opt_out": f.opt_out,
+                                              "confirmation": f.confirmation})  # fmt: skip
+        return {"fields": f, "date_reason": by["date"].outcome}
+
+    # ------------------------------------------------------------------ decide
+    def decide_node(state: TurnState) -> dict[str, Any]:
+        conv = conv_of(state)
+        if conv.stage == "writing":
+            _settle(rt, conv)  # an earlier write was left unsure: look before saying anything
+        action = decide(
+            conv.context(rt.today()),
+            state["fields"],
+            state["date_reason"],
+            blocked=state.get("blocked", False),
+        )
+        audit(conv, state, "decide", action.kind, {"why": action.why})
+        return {"action": action}
+
+    # ------------------------------------------------------------------ act
+    def act(state: TurnState) -> dict[str, Any]:
+        conv, a = conv_of(state), state["action"]
+        keys: list[tuple[str, dict[str, str]]] = []
+        now = rt.clock()
+        shown = {"date": "", "slot": ""}
+        if a.kind != "clarify":
+            conv.unclear = 0
+        match a.kind:
+            case "opt_out":
+                db.add_opt_out(rt.conn, conv.phone_hash, conv.case_id, now)  # local block first
+                conv.stage = "opted_out"
+                db.set_case(rt.conn, conv.case_id, "closed", outcome="opt_out")
+                out = conv.optout.opt_out(conv.case_id, conv.ndr_id, conv.awb)
+                audit(conv, state, "act", "opt_out", {"tms": out.status, "reason": out.reason})
+            case "handoff" | "handoff_change":
+                handoff(rt, conv, a.why)
+                keys.append((a.kind, {}))
+            case "propose":
+                assert a.day is not None and a.slot is not None
+                conv.proposal, conv.stage = Booked(a.day, a.slot), "confirming"
+                conv.partial_day = conv.partial_slot = None
+                db.set_case(rt.conn, conv.case_id, "confirming")
+                keys.append(("confirm", {"date": fmt_date(a.day), "slot": a.slot}))
+            case "write":
+                assert a.day is not None and a.slot is not None
+                keys += _write(rt, conv, state, a.day, a.slot)
+            case "ask_slot":
+                conv.partial_day = a.day
+                keys.append(("ask_slot", {}))
+            case "ask_day":
+                conv.partial_slot = a.slot or conv.partial_slot
+                keys.append(("ask_day", {}))
+            case "ask_when":
+                conv.proposal, conv.partial_day, conv.partial_slot = None, None, None
+                conv.stage = "booked" if conv.booked else "asking"
+                keys.append(("ask_when", {}))
+            case "invalid_date":
+                conv.partial_day = None
+                keys.append(("invalid_date", {}))
+            case "clarify":
+                conv.unclear += 1
+                keys.append(("clarify", {}))
+            case "ack_booked":
+                if conv.booked:
+                    shown = {"date": fmt_date(conv.booked.day), "slot": conv.booked.slot}
+                    keys.append(("done", shown))
+            case "checking":
+                keys.append(("checking", {}))
+            case "no_reply":
+                pass
+        return {"reply_keys": keys}
+
+    # ------------------------------------------------------------------ reply
+    def reply(state: TurnState) -> dict[str, Any]:
+        conv = conv_of(state)
+        base = {"brand": conv.brand, "item": conv.item, "amount": str(conv.amount)}
+        texts = [render(k, conv.language, **{**base, **extra}) for k, extra in state.get("reply_keys", [])]
+        for t in texts:
+            db.add_agent_message(rt.conn, conv.case_id, t, conv.language, rt.clock())
+        if conv.language:
+            db.set_case(rt.conn, conv.case_id, _case_state(conv), language=conv.language)
+        audit(conv, state, "reply", "sent" if texts else "silent", {"count": len(texts)})
+        return {"replies": texts}
+
+    g = StateGraph(TurnState)
+    for name, fn in (("guard", guard), ("resolve", resolve_node), ("decide", decide_node),
+                     ("act", act), ("reply", reply)):  # fmt: skip
+        g.add_node(name, fn)
+    g.add_edge(START, "guard")
+    g.add_edge("guard", "resolve")
+    g.add_edge("resolve", "decide")
+    g.add_edge("decide", "act")
+    g.add_edge("act", "reply")
+    g.add_edge("reply", END)
+    return g.compile()
+
+
+# ---------------------------------------------------------------------- helpers
+
+
+def _case_state(conv: Conversation) -> str:
+    return {"asking": "replied", "confirming": "confirming", "writing": "writing", "booked": "resolved",
+            "handoff": "handoff", "opted_out": "closed"}.get(conv.stage, "replied")  # fmt: skip
+
+
+def handoff(rt: Runtime, conv: Conversation, reason: str) -> None:
+    db.add_handoff(rt.conn, conv.case_id, reason, rt.clock())
+    db.set_case(rt.conn, conv.case_id, "handoff")
+    conv.stage = "handoff"
+    conv.proposal = conv.pending = None
+
+
+def _booked(rt: Runtime, conv: Conversation) -> None:
+    if conv.booked is not None:
+        conv.changes_used += 1
+    conv.booked, conv.pending, conv.proposal = conv.pending, None, None
+    conv.partial_day = conv.partial_slot = None
+    conv.stage = "booked"
+    db.set_case(rt.conn, conv.case_id, "resolved", outcome="reattempt")
+
+
+def _settle(rt: Runtime, conv: Conversation) -> None:
+    """Re-check a write that was left unsure. Only a verified booking changes what we say."""
+    if any(o.status == "succeeded" for o in conv.writer.recover()) and conv.pending is not None:
+        _booked(rt, conv)
+
+
+def _write(
+    rt: Runtime, conv: Conversation, state: TurnState, day: date, slot: str
+) -> list[tuple[str, dict[str, str]]]:
+    conv.stage, conv.pending = "writing", Booked(day, slot)
+    db.set_case(rt.conn, conv.case_id, "writing")
+    try:
+        out = conv.writer.reschedule(conv.case_id, conv.ndr_id, conv.awb, day, slot)
+    except RuleViolation as e:  # the date went stale (midnight) or the request broke a rule
+        conv.stage, conv.pending, conv.proposal = ("booked" if conv.booked else "asking"), None, None
+        db.audit(
+            rt.conn,
+            conv.case_id,
+            state["trace_id"],
+            "act",
+            "rule_violation",
+            {"reason": e.reason},
+            rt.clock(),
+        )
+        return [("invalid_date", {})]
+    db.audit(rt.conn, conv.case_id, state["trace_id"], "act", "write",
+             {"status": out.status, "reason": out.reason}, rt.clock())  # fmt: skip
+    if out.status == "succeeded":
+        _booked(rt, conv)
+        assert conv.booked is not None
+        return [("done", {"date": fmt_date(conv.booked.day), "slot": conv.booked.slot})]
+    if out.status == "handoff":
+        handoff(rt, conv, out.reason)
+        return [("handoff_change", {})]
+    if out.status == "failed" and out.reason == "OPTED_OUT":
+        db.add_opt_out(
+            rt.conn, conv.phone_hash, conv.case_id, rt.clock()
+        )  # the TMS says STOP: never message again
+        conv.stage = "opted_out"
+        db.set_case(rt.conn, conv.case_id, "closed", outcome="opt_out")
+        return []
+    if out.status == "failed":
+        handoff(rt, conv, f"tms_{out.reason}")
+        return [("handoff", {})]
+    return [("checking", {})]  # unknown: stage stays "writing"; settled on the next message

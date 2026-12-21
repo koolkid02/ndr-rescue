@@ -50,3 +50,22 @@ List: {data, page, per_page, total, next_page}. Shipment: status, next_attempt, 
 Errors: {error: {code, message}}; 422 BAD_DATE / BAD_SLOT, 404, 401. A first call returned 500
 "Upstream timeout" and the retry worked. Pincode: {valid, serviceable}; five digits is valid:false.
 Not verified: the 429 and Retry-After shape (not provoked on purpose), and a Sunday inside the window.
+
+## D8. The hooks slice: what it does and what it deliberately does not
+Both /api/eval hooks work end to end for one reschedule: the NDR is read from the TMS with the
+request's own key, the opening states brand, item and amount due, the customer confirms, the TMS is
+written, the shipment is read back, and only then does the reply say it is booked. The key is held in
+memory only and never logged, stored or echoed (not even in a validation error).
+- Replies are fixed per-language sentences; no model is connected. English, Hinglish, Hindi and
+  Tamil exist (Hindi and Tamil need a native speaker's check); Telugu and Kannada use English.
+- If the customer's language is unknown the opening is English plus Hinglish, then we mirror.
+- Not automated yet: address update, prepaid switch, RTO, abuse, the 30-minute reminder. For those
+  reason codes the opening is polite and any reply goes to the desk. Opt-out is automated.
+- A failure inside a turn never becomes a 500 or a half-done booking: it becomes a desk handoff,
+  logged by error class only.
+
+## D9. STOP gets no reply at all  (OPEN: needs a decision)
+"STOP means opt out ... never message again." Read literally, an acknowledgement is a message, so
+the agent writes the opt-out to the TMS, blocks the number locally first, and sends nothing. Many
+senders do send one polite confirmation. If Dellivery's legal reading allows exactly one, it is a
+one-line change; until someone decides, the stricter reading stands.

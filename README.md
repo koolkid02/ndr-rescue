@@ -39,6 +39,11 @@ written with no cue word) is written down as known-failure tests, not hidden.
 ## Status
 
 Built and tested: the guard, entity resolution, the TMS client and writers (lost responses, retries,
-crashes, one automatic change), and persistence. In progress: the conversation graph and the two
-`/api/eval` hooks. Not built yet: address update, prepaid switch, RTO, the ops console.
-Telugu and Kannada fall back to English replies until a native speaker supplies them.
+crashes, one automatic change, STOP), persistence, the turn graph (guard, resolve, decide, act,
+reply) and both `/api/eval` hooks for one reschedule, end to end against a fault-injecting fake TMS.
+Not built yet: address update, prepaid switch, RTO, abuse handling, the reminder, the ops console, a
+model behind `app/llm`. Telugu and Kannada fall back to English replies until a native speaker
+supplies them. Nothing has run against the live sandbox end to end yet.
+
+Run the API: `uv run --env-file .env uvicorn --factory app.main:app_factory`
+(set `EVAL_HOOKS_ENABLED=true` to switch the hooks on).
