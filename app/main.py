@@ -41,7 +41,10 @@ def build_classifier(settings: Settings) -> IntentClassifier | None:
         thinking_level=settings.llm_thinking_level,
     )
     return GuardedClassifier(
-        inner, min_confidence=settings.llm_min_confidence, breaker_after=settings.llm_breaker_after
+        inner,
+        min_confidence=settings.llm_min_confidence,
+        breaker_after=settings.llm_breaker_after,
+        max_per_minute=settings.llm_max_rpm,
     )
 
 

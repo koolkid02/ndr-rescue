@@ -145,3 +145,71 @@ def test_our_own_rate_limit_skips_the_call_instead_of_waiting_or_failing() -> No
     assert len(inner.seen) == 2  # the third never left
     now[0] = 61.0
     assert g.classify(req("pay")).status == "ok"
+
+
+class _Clock:
+    def __init__(self) -> None:
+        self.t = 0.0
+
+    def __call__(self) -> float:
+        return self.t
+
+
+def _unavailable() -> tuple[int, bytes]:
+    return 503, json.dumps({"error": {"code": 503, "status": "UNAVAILABLE", "message": "busy"}}).encode()
+
+
+def test_a_503_is_retried_once_inside_the_same_timeout_budget() -> None:
+    clock, calls = _Clock(), []
+
+    def post(url, headers, body, timeout):  # type: ignore[no-untyped-def]
+        calls.append(timeout)
+        clock.t += 1.0
+        return _unavailable() if len(calls) == 1 else (200, reply())
+
+    r = gemini(post, timeout=6.0, clock=clock, sleep=lambda s: setattr(clock, "t", clock.t + s)).classify(
+        req()
+    )
+    assert r.status == "ok" and len(calls) == 2
+    assert calls[0] == 6.0 and calls[1] < 5.0  # the retry gets only what is left of the 6 s
+
+
+def test_a_second_503_ends_the_call_with_the_http_status() -> None:
+    calls = []
+
+    def post(url, headers, body, timeout):  # type: ignore[no-untyped-def]
+        calls.append(timeout)
+        return _unavailable()
+
+    r = gemini(post, timeout=6.0, clock=_Clock(), sleep=lambda s: None).classify(req())
+    assert (r.status, r.http_status, r.detail) == ("error", 503, "UNAVAILABLE") and len(calls) == 2
+
+
+def test_no_retry_when_the_budget_is_nearly_spent_or_for_other_errors_or_timeouts() -> None:
+    clock, calls = _Clock(), []
+
+    def slow(url, headers, body, timeout):  # type: ignore[no-untyped-def]
+        calls.append(timeout)
+        clock.t += 5.5  # the 503 came back late: under a second of the 6 s is left
+        return _unavailable()
+
+    assert gemini(slow, timeout=6.0, clock=clock, sleep=lambda s: None).classify(req()).http_status == 503
+    assert len(calls) == 1
+    other = []
+    gemini(lambda *a: (other.append(1), (500, b"{}"))[1], timeout=6.0).classify(req())
+    gemini(lambda *a: (other.append(1), (429, b"{}"))[1], timeout=6.0).classify(req())
+    assert len(other) == 2  # one call each: only 503 is retried
+
+    def times_out(url, headers, body, timeout):  # type: ignore[no-untyped-def]
+        other.append(1)
+        raise TimeoutError
+
+    assert gemini(times_out, timeout=6.0).classify(req()).status == "timeout" and len(other) == 3
+
+
+def test_the_settings_limit_reaches_the_classifier() -> None:
+    from app.config import Settings
+    from app.main import build_classifier
+
+    clf = build_classifier(Settings(llm_provider="gemini", gemini_api_key="k", llm_max_rpm=12))
+    assert clf is not None and clf._max_rpm == 12  # type: ignore[attr-defined]

@@ -46,7 +46,6 @@ def slots_left_today(now: datetime, cutoffs: Cutoffs = DEFAULT_CUTOFFS) -> tuple
     return tuple(s for s in SLOTS if ist.time() < cutoffs.for_slot(s))
 
 
-
 class RuleViolation(Exception):
     def __init__(self, reason: Violation) -> None:
         super().__init__(reason)

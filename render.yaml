@@ -20,3 +20,7 @@ services:
         value: https://d2fx6o52qv8n2b.cloudfront.net
       - key: LLM_PROVIDER
         value: none            # set gemini plus GEMINI_API_KEY (a paid key) in the dashboard to enable it
+      - key: LLM_TIMEOUT_SECONDS
+        value: "6"             # answered Gemini calls: p50 1.9 s, p95 5.2 s (eval, 2026-12-22)
+      - key: LLM_MAX_RPM
+        value: "12"

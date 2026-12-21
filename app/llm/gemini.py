@@ -16,6 +16,8 @@ from typing import Any
 from app.llm.intent import INTENTS, IntentRequest, IntentResult
 
 BASE = "https://generativelanguage.googleapis.com/v1beta/models"
+RETRY_PAUSE_SECONDS = 0.3  # before the one retry of a 503
+MIN_RETRY_SECONDS = 1.0  # do not retry unless this much of the timeout is still left
 Post = Callable[[str, dict[str, str], bytes, float], tuple[int, bytes]]
 
 SYSTEM = (
@@ -70,10 +72,11 @@ class GeminiClassifier:
         thinking_level: str | None = None,
         post: Post = _urllib_post,
         clock: Callable[[], float] = time.monotonic,
+        sleep: Callable[[float], None] = time.sleep,
     ) -> None:
         self._key, self._model, self._timeout = api_key, model, timeout
         self._pin, self._pout, self._fx = price_in_usd_per_m, price_out_usd_per_m, usd_to_inr
-        self._post, self._clock = post, clock
+        self._post, self._clock, self._sleep = post, clock, sleep
         self._thinking = thinking_budget
         self._level = thinking_level
 
@@ -134,12 +137,24 @@ class GeminiClassifier:
                 retry,
             )
 
-        try:
-            code, raw = self._post(url, headers, self._body(req), self._timeout)
-        except (TimeoutError, OSError) as e:  # socket timeouts, DNS, resets
-            return done("timeout", detail=type(e).__name__)
-        except Exception as e:
-            return done("error", detail=type(e).__name__)
+        body = self._body(req)
+        deadline = start + self._timeout  # one budget for the call and its single retry
+        remaining = self._timeout
+        for attempt in (1, 2):
+            try:
+                code, raw = self._post(url, headers, body, remaining)
+            except (TimeoutError, OSError) as e:  # socket timeouts, DNS, resets
+                return done("timeout", detail=type(e).__name__)
+            except Exception as e:
+                return done("error", detail=type(e).__name__)
+            if code != 503 or attempt == 2:
+                break  # only an "unavailable" answer is retried, once
+            left = deadline - self._clock()
+            pause = min(RETRY_PAUSE_SECONDS, left / 4)
+            if left - pause < MIN_RETRY_SECONDS:
+                break  # not enough of the timeout left for a useful second try
+            self._sleep(pause)
+            remaining = deadline - self._clock()
         if code != 200:
             kind, retry = _error_kind(raw)  # Google's own error type; its message text is not kept
             return done("error", http=code, detail=kind, retry=retry)
