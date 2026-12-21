@@ -58,6 +58,8 @@ def main() -> int:
     hit = {"rules": defaultdict(Counter), "model": defaultdict(Counter)}
     lat_rules: list[float] = []
     lat_model: list[float] = []
+    lat_ok: list[float] = []  # answered calls only: this is what a live timeout should be set from
+    lat_fail: list[float] = []
     calls = Counter()
     errors: Counter[str] = Counter()  # "error http=429 RESOURCE_EXHAUSTED": counts only, never message text
     retries = 0
@@ -95,6 +97,7 @@ def main() -> int:
                     if res.status not in ("ok", "low_confidence"):
                         errors[f"{res.status} http={res.http_status or '-'} {res.detail or '-'}"] += 1
                     if res.status not in ("circuit_open", "skipped"):  # only real calls have a latency
+                        (lat_ok if res.status == "ok" else lat_fail).append(res.latency_ms)
                         lat_model.append(res.latency_ms)
                     time.sleep(
                         float(os.environ.get("EVAL_PACE_SECONDS", "0"))
@@ -133,6 +136,14 @@ def main() -> int:
             "model_calls": dict(calls),
             "failures_by_http_status_and_type": dict(errors.most_common()),
             "rate_limit_retries": retries,
+            "latency_ms_answered": {
+                "n": len(lat_ok),
+                "p50": pct(lat_ok, 0.5),
+                "p90": pct(lat_ok, 0.9),
+                "p95": pct(lat_ok, 0.95),
+                "max": max(lat_ok, default=0),
+            },  # noqa: E501
+            "latency_ms_failed": {"n": len(lat_fail), "p50": pct(lat_fail, 0.5), "p95": pct(lat_fail, 0.95)},
             "latency_ms_model": {
                 "p50": pct(lat_model, 0.5),
                 "p95": pct(lat_model, 0.95),
