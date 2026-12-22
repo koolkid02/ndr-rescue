@@ -57,6 +57,8 @@ class Conversation:
     rto_reason: str = "customer_refused"
     pay_stage: str = "none"  # none, offer, confirm, writing
     prepaid_done: bool = False
+    reworded: bool = False  # the last reply was the shorter "again" wording
+    last_key: str | None = None  # the last reply key sent: the same question twice in a row is reworded
     awaiting_city: bool = False  # we just asked for the city: a short plain reply is that city
 
     def context(
@@ -79,5 +81,7 @@ class Conversation:
             rto_stage=self.rto_stage,
             pay_stage=self.pay_stage,
             prepaid_done=self.prepaid_done,
+            last_key=self.last_key,
+            reworded=self.reworded,
             slots_left=slots_left,
         )

@@ -243,9 +243,8 @@ def test_a_bare_ok_on_a_no_cash_case_asks_again_and_writes_nothing() -> None:
 def test_unclear_messages_are_asked_again_then_handed_over(env: Env) -> None:
     cid = env.start()["conversation_id"]
     assert "did not understand" in env.say(cid, "blah blah")[0]  # English in, English out
-    assert (
-        "did not understand" in env.say(cid, "hmm")[0]
-    )  # one word says nothing about language: keep English
+    second = env.say(cid, "hmm")[0]  # one word says nothing about language: keep English
+    assert "still could not tell" in second  # not the same sentence again
     assert "NDR team will contact" in env.say(cid, "what")[0]  # third time: a person takes over
 
 

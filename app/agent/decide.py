@@ -52,6 +52,8 @@ class Context:
     rto_stage: str = "none"
     pay_stage: str = "none"  # none, offer (asked online or another slot), confirm, writing
     prepaid_done: bool = False
+    last_key: str | None = None  # the question we sent last, and whether it was already the reworded one
+    reworded: bool = False
     slots_left: tuple[str, ...] = ("morning", "afternoon", "evening")  # still bookable today (IST cutoffs)
 
 
@@ -263,6 +265,6 @@ REPEATS: frozenset[str] = frozenset({"clarify", "offer_prepaid", "propose_prepai
 
 
 def _unclear(ctx: Context, repeat: Kind = "clarify") -> Action:
-    if ctx.unclear + 1 >= MAX_UNCLEAR + 1:
+    if ctx.unclear + 1 >= MAX_UNCLEAR + 1 or (ctx.reworded and ctx.last_key == repeat):
         return Action("handoff", why="not_understood")
     return Action(repeat, why="no_usable_details")

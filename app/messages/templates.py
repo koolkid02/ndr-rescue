@@ -249,6 +249,90 @@ T.update(
     }
 )
 
+# Shorter wording for a question we are about to ask a second time in a row (see AGAIN_OF).
+T.update(
+    {
+        "clarify_again": {
+            "en": "Sorry, I still could not tell what you need. Please tell me one day and one slot (morning, afternoon or evening), for example tomorrow evening.",
+            "hinglish": "Maaf kijiye, mujhe abhi bhi samajh nahi aaya. Kripya ek din aur ek slot (subah, dopahar ya shaam) bataiye, jaise kal shaam.",
+            "hi": "माफ़ कीजिए, मुझे अब भी समझ नहीं आया। कृपया एक दिन और एक स्लॉट (सुबह, दोपहर या शाम) बताइए, जैसे कल शाम।",
+            "ta": "மன்னிக்கவும், எனக்கு இன்னும் புரியவில்லை. ஒரு நாள், ஒரு நேரம் (காலை, மதியம் அல்லது மாலை) சொல்லுங்கள், உதாரணமாக நாளை மாலை.",
+        },
+        "offer_prepaid_again": {
+            "en": "To pay online, just say pay online. Or tell me another day and slot and I will book that instead.",
+            "hinglish": "Online pay karne ke liye bas likhiye pay online. Ya koi aur din aur slot bataiye, main wahi book kar dunga.",
+            "hi": "ऑनलाइन भुगतान के लिए बस लिखिए pay online। या कोई और दिन और स्लॉट बताइए, मैं वही बुक कर दूँगा।",
+            "ta": "ஆன்லைனில் செலுத்த pay online என்று எழுதுங்கள். அல்லது வேறு நாள், நேரம் சொல்லுங்கள், அதையே பதிவு செய்கிறேன்.",
+        },
+        "propose_prepaid_again": {
+            "en": "To pay online, just reply YES and I will switch this order to prepaid; you will get a payment link. Or reply NO to pick another day.",
+            "hinglish": "Online pay karne ke liye bas YES likhiye, main order prepaid kar dunga aur aapko payment link milega. Ya NO likhiye aur doosra din chuniye.",
+            "hi": "ऑनलाइन भुगतान के लिए बस YES लिखिए, मैं ऑर्डर प्रीपेड कर दूँगा और आपको पेमेंट लिंक मिलेगा। या NO लिखकर दूसरा दिन चुनिए।",
+            "ta": "ஆன்லைனில் செலுத்த YES என்று அனுப்புங்கள், ஆர்டரை பிரீபெய்டாக மாற்றுகிறேன்; பணம் செலுத்தும் இணைப்பு வரும். அல்லது NO என்று அனுப்பி வேறு நாளைத் தேர்ந்தெடுங்கள்.",
+        },
+        "confirm_again": {
+            "en": "Just to be sure: reply YES to book {date}, {slot}, or tell me a different day or slot.",
+            "hinglish": "Pakka karne ke liye: {date}, {slot} book karne ke liye YES likhiye, ya koi aur din ya slot bataiye.",
+            "hi": "पक्का करने के लिए: {date}, {slot} बुक करने के लिए YES लिखिए, या कोई और दिन या स्लॉट बताइए।",
+            "ta": "உறுதிசெய்ய: {date}, {slot} பதிவு செய்ய YES என்று அனுப்புங்கள், அல்லது வேறு நாள் அல்லது நேரம் சொல்லுங்கள்.",
+        },
+        "confirm_address_again": {
+            "en": "Is this your delivery address: {address}? Reply YES if so, or send the correct address.",
+            "hinglish": "Kya yeh aapka delivery address hai: {address}? Haan toh YES likhiye, ya sahi address bhejiye.",
+            "hi": "क्या यह आपका डिलीवरी पता है: {address}? हाँ तो YES लिखिए, या सही पता भेजिए।",
+            "ta": "இது உங்கள் டெலிவரி முகவரியா: {address}? ஆம் என்றால் YES என்று அனுப்புங்கள், இல்லையென்றால் சரியான முகவரியை அனுப்புங்கள்.",
+        },
+        "confirm_new_address_again": {
+            "en": "Reply YES to update your address to: {address}, or send the correct details.",
+            "hinglish": "Address is par update karne ke liye YES likhiye: {address}, ya sahi details bhejiye.",
+            "hi": "पता इस पर अपडेट करने के लिए YES लिखिए: {address}, या सही जानकारी भेजिए।",
+            "ta": "முகவரியை இதற்கு மாற்ற YES என்று அனுப்புங்கள்: {address}, அல்லது சரியான விவரங்களை அனுப்புங்கள்.",
+        },
+        "propose_rto_again": {
+            "en": "Reply YES if you want this order to go back to the seller, or tell me a day and slot to deliver again.",
+            "hinglish": "Agar order seller ko wapas bhejna hai toh YES likhiye, ya dobara delivery ke liye din aur slot bataiye.",
+            "hi": "अगर ऑर्डर विक्रेता को वापस भेजना है तो YES लिखिए, या दोबारा डिलीवरी के लिए दिन और स्लॉट बताइए।",
+            "ta": "ஆர்டரை விற்பனையாளருக்கு திருப்பி அனுப்ப YES என்று அனுப்புங்கள், அல்லது மீண்டும் டெலிவரிக்கு நாள், நேரம் சொல்லுங்கள்.",
+        },
+        "offer_options_again": {
+            "en": "Please choose: tell me a day and slot for another delivery, or say return.",
+            "hinglish": "Kripya chuniye: dobara delivery ke liye din aur slot bataiye, ya likhiye return.",
+            "hi": "कृपया चुनिए: दोबारा डिलीवरी के लिए दिन और स्लॉट बताइए, या लिखिए return।",
+            "ta": "தேர்ந்தெடுங்கள்: மீண்டும் டெலிவரிக்கு நாள், நேரம் சொல்லுங்கள், அல்லது return என்று எழுதுங்கள்.",
+        },
+        "ask_when_again": {
+            "en": "Please tell me one day and one slot: morning, afternoon or evening.",
+            "hinglish": "Kripya ek din aur ek slot bataiye: subah, dopahar ya shaam.",
+            "hi": "कृपया एक दिन और एक स्लॉट बताइए: सुबह, दोपहर या शाम।",
+            "ta": "ஒரு நாள், ஒரு நேரம் சொல்லுங்கள்: காலை, மதியம் அல்லது மாலை.",
+        },
+        "ask_day_again": {
+            "en": "Please tell me the day, for example tomorrow or Thursday (not Sunday).",
+            "hinglish": "Kripya din bataiye, jaise kal ya Thursday (Sunday nahi).",
+            "hi": "कृपया दिन बताइए, जैसे कल या गुरुवार (रविवार नहीं)।",
+            "ta": "நாளைச் சொல்லுங்கள், உதாரணமாக நாளை அல்லது வியாழன் (ஞாயிறு இல்லை).",
+        },
+        "ask_slot_again": {
+            "en": "Please pick one slot: morning, afternoon or evening.",
+            "hinglish": "Kripya ek slot chuniye: subah, dopahar ya shaam.",
+            "hi": "कृपया एक स्लॉट चुनिए: सुबह, दोपहर या शाम।",
+            "ta": "ஒரு நேரத்தைத் தேர்ந்தெடுங்கள்: காலை, மதியம் அல்லது மாலை.",
+        },
+    }
+)
+
+# The question a reply repeats, so it is asked in the shorter wording the second time in a row.
+AGAIN_OF: Final[dict[str, str]] = {"confirm_from_time": "confirm"}
+
+
+def again_key(key: str, last_key: str | None) -> str:
+    """`key`, or its shorter "_again" wording when it is the same question asked right after itself."""
+    base = AGAIN_OF.get(key, key)
+    if last_key is not None and AGAIN_OF.get(last_key, last_key) == base and f"{base}_again" in T:
+        return f"{base}_again"
+    return key
+
+
 START_WORDS: Final[dict[str, dict[str, str]]] = {
     "en": {"today": "today", "tomorrow": "tomorrow"},
     "hinglish": {"today": "aaj", "tomorrow": "kal"},
@@ -293,7 +377,11 @@ def render(key: str, lang: Lang | None, **fields: str) -> str:
     if "{slots}" in T[key][chosen]:  # "morning|afternoon" -> the customer's own words, comma separated
         fields = {
             **fields,
-            "slots": ", ".join(SLOT_WORDS[chosen][x] for x in fields.get("slots", "morning|afternoon|evening").split("|") if x),
+            "slots": ", ".join(
+                SLOT_WORDS[chosen][x]
+                for x in fields.get("slots", "morning|afternoon|evening").split("|")
+                if x
+            ),
         }
     if "slot" in fields and fields["slot"] in SLOT_WORDS["en"]:
         fields = {**fields, "slot": SLOT_WORDS[chosen][fields["slot"]]}

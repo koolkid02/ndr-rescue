@@ -25,7 +25,7 @@ from app.agent.routing import address_claim, route
 from app.agent.rules import DEFAULT_CUTOFFS, Cutoffs, RuleViolation, slots_left_today
 from app.db import conversations as db
 from app.llm.intent import IntentClassifier, IntentRequest
-from app.messages.templates import fmt_date, render
+from app.messages.templates import again_key, fmt_date, render
 from app.privacy.masker import mask_turn
 from app.privacy.model_gate import Purpose, address_detected, customer_text_for_model
 from app.privacy.safe_text import GuardBlocked, SafeText
@@ -278,6 +278,12 @@ def build_graph(rt: Runtime) -> Any:
         conv = conv_of(state)
         texts: list[str] = []
         for key, extra in state.get("reply_keys", []):
+            asked = key
+            if (
+                state["action"].why == "no_usable_details"
+            ):  # we are asking again because nothing usable came back
+                key = again_key(key, conv.last_key)  # the same question as last time: shorter wording
+            conv.last_key, conv.reworded = asked, key != asked
             template, shown = compose(rt, conv, key, extra)
             db.add_agent_message(rt.conn, conv.case_id, template, conv.language, rt.clock(), rendered=shown)
             texts.append(shown)
