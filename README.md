@@ -38,13 +38,38 @@ written with no cue word) is written down as known-failure tests, not hidden.
 
 ## Status
 
-Built and tested: the guard, entity resolution, the TMS client and writers (lost responses, retries,
-crashes, one automatic change, STOP with one polite acknowledgement), routing by the customer's claim, persistence, the turn graph (guard, resolve, decide, act,
-reply) and both `/api/eval` hooks for one reschedule, end to end against a fault-injecting fake TMS.
-Address update (confirm what is on file, fix it, check the pincode, write once, read back) is built.
-Not built yet: prepaid switch, RTO, abuse handling, the reminder, the ops console, a model behind
-`app/llm` (plan in [`docs/llm-intent-plan.md`](docs/llm-intent-plan.md)). Telugu and Kannada fall back to English replies until a native speaker
-supplies them. Nothing has run against the live sandbox end to end yet.
+**Built and tested** (1625 tests, against a fault-injecting fake TMS; one booking also checked by hand on the
+real sandbox):
+- The guard and masking, local entity resolution in English, Hinglish, Hindi and Tamil: dates (words, weekdays,
+  day numbers), slots and clock times, yes/no, STOP, payment, refusal, "never ordered", abuse, "my address is wrong".
+- The TMS client and idempotent writers: re-attempt (with same-day slot cutoffs), address, return, prepaid switch,
+  opt-out; lost responses, retries, crashes, one automatic change, settled per case, also by a background loop.
+- The turn graph (guard, resolve, classify, decide, act, reply), a safe optional Gemini intent classifier, and both
+  `/api/eval` hooks (scoped per TMS key, never storing the key).
+- The desk console (`/console`, needs `CONSOLE_TOKEN`): live list with filters, masked conversation, timeline,
+  takeover, close, metrics. Desk replies are recorded but not delivered: there is no outbound channel yet.
+- A Dockerfile and a Render blueprint (below).
+
+**Not built yet:** the NDR poller and the customer channel with the 8-second message buffer, the 30-minute
+reminder, delivery of desk replies, per-brand config, Telugu and Kannada replies (they fall back to English),
+`docs/discovery.md`, a runbook. See [`docs/handoff.md`](docs/handoff.md) for the order.
 
 Run the API: `uv run --env-file .env uvicorn --factory app.main:app_factory`
 (set `EVAL_HOOKS_ENABLED=true` to switch the hooks on).
+
+## Docker
+
+```bash
+docker build -t ndr-rescue .
+docker run -p 8000:8000 -e EVAL_HOOKS_ENABLED=true -e CONSOLE_TOKEN=change-me -e PHONE_HASH_KEY=change-me \
+  -v ndr-data:/data ndr-rescue            # /health answers {"status":"ok"}
+```
+
+The image runs as a non-root user and keeps SQLite in `/data` (mount a volume to keep it).
+
+## Deploy on Render (free)
+
+[`render.yaml`](render.yaml) is a Blueprint for the free plan in Singapore. The free plan has no persistent disk,
+so the database is lost on every restart, redeploy and idle spin-down (about 15 minutes without traffic, and the
+first request after that is slow). That is fine for the test hooks and a demo, not for real customers: use a paid
+instance with a disk for those. Steps are in [`docs/deploy-render.md`](docs/deploy-render.md).

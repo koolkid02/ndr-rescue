@@ -1,25 +1,31 @@
-# Render Blueprint: one container, one persistent disk for SQLite (a disk needs a paid instance type).
+# Render Blueprint: the FREE plan. A free web service has no persistent disk, so the SQLite file lives on the
+# container's own filesystem and is LOST on every restart, redeploy and idle spin-down (free services sleep
+# after about 15 minutes without traffic). That is fine for the test hooks and a demo, not for production:
+# for real data move to a paid instance with a disk (plan: starter, plus a `disk:` block mounted at /data).
 services:
   - type: web
     name: ndr-rescue
     runtime: docker
-    plan: starter
+    plan: free
+    region: singapore
     healthCheckPath: /health
-    disk:
-      name: ndr-data
-      mountPath: /data
-      sizeGB: 1
     envVars:
+      - key: PORT
+        value: "8000"          # the port the Dockerfile's server listens on
       - key: DB_PATH
-        value: /data/ndr.db
+        value: /data/ndr.db    # ephemeral on the free plan (see above)
       - key: EVAL_HOOKS_ENABLED
         value: "true"          # test deployment only
       - key: PHONE_HASH_KEY
-        generateValue: true
+        generateValue: true    # fixed across restarts, so a restored database keeps its opt-out hashes
+      - key: CONSOLE_TOKEN
+        generateValue: true    # the desk console password: read it in the Render dashboard (Environment)
       - key: TMS_BASE_URL
         value: https://d2fx6o52qv8n2b.cloudfront.net
       - key: LLM_PROVIDER
-        value: none            # set gemini plus GEMINI_API_KEY (a paid key) in the dashboard to enable it
+        value: gemini
+      - key: GEMINI_API_KEY
+        sync: false            # a dashboard secret: Render asks for it when the Blueprint is created
       - key: LLM_TIMEOUT_SECONDS
         value: "8"             # a total, including the one 503 retry; 6 s scored 94.6%, 8 s scored 98.2%
       - key: LLM_MAX_RPM
