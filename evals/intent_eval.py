@@ -23,19 +23,24 @@ from pathlib import Path
 from app.agent.resolve.resolver import resolve
 from app.agent.routing import address_claim, route
 from app.config import Settings
+from app.llm.context import case_for_model
 from app.llm.intent import IntentRequest
 from app.main import build_classifier
-from app.privacy.masker import mask_turn
+from app.privacy.masker import TurnResult, mask_turn
 from app.privacy.model_gate import Purpose, address_detected, customer_text_for_model
+from app.privacy.places import has_possible_name
 
 SAMPLES = Path(__file__).resolve().parents[1] / "tests" / "data_provided" / "sample_conversations.jsonl"
 GOLD = {"reattempt": "reschedule", "address_update": "address", "prepaid": "payment", "rto": "refusal",
         "opt_out": "opt_out", "close_politely": "abuse", "redirect": "off_topic", "no_promise": "other"}  # fmt: skip  # noqa: E501
-GROUP = {"never_ordered": "refusal"}  # the model's finer label counts as a refusal here
+GROUP = {
+    "never_ordered": "refusal",
+    "address_wrong": "address",
+}  # the model's finer label counts as a refusal here
 TODAY = date(2026, 12, 21)  # a Monday: "kal" and "parso" are never a Sunday
 
 
-def rules_intent(text: str, reason: str) -> tuple[str, object, bool]:
+def rules_intent(text: str, reason: str) -> tuple[str, TurnResult, bool]:
     """(intent from the rules alone, the guard's cleared text, whether an address was seen)."""
     guard = mask_turn([text], None)
     f = resolve(text, TODAY).safe
@@ -62,12 +67,12 @@ def main() -> int:
     clf = build_classifier(Settings.from_env())
     rows = [json.loads(line) for line in SAMPLES.open()]
     rows = [r for r in rows if r["customer_turns"]]
-    hit = {"rules": defaultdict(Counter), "model": defaultdict(Counter)}
+    hit: dict[str, dict[str, Counter[str]]] = {"rules": defaultdict(Counter), "model": defaultdict(Counter)}
     lat_rules: list[float] = []
     lat_model: list[float] = []
     lat_ok: list[float] = []  # answered calls only: this is what a live timeout should be set from
     lat_fail: list[float] = []
-    calls = Counter()
+    calls: Counter[str] = Counter()
     errors: Counter[str] = Counter()  # "error http=429 RESOURCE_EXHAUSTED": counts only, never message text
     retries = 0
     tokens_in = tokens_out = 0
@@ -88,11 +93,18 @@ def main() -> int:
                     guard.messages[0].text,
                     reason_code=r["reason_code"],
                     address_detected=addr,
+                    uncertain=has_possible_name(str(guard.messages[0].text)),
                 )
                 if text is None:
-                    calls["skipped_address_or_unknown_reason"] += 1
+                    calls["skipped_address_or_unknown_reason_or_uncertain"] += 1
                 else:
-                    request = IntentRequest(text, guard.messages[0].language, "asking", r["reason_code"])
+                    case = case_for_model(  # the first message of a case: no history, nothing agreed yet
+                        reason_code=r["reason_code"], stage="asking", last_key=None, partial_day=None,
+                        partial_slot=None, booked=None, language=r["language"], turns=[], today=TODAY,
+                    )  # fmt: skip
+                    request = IntentRequest(
+                        text, guard.messages[0].language, "asking", r["reason_code"], case
+                    )
                     res = clf.classify(request)
                     for _ in range(2):  # a rate-limit answer says how long to wait: honour it, twice at most
                         if res.http_status != 429:

@@ -107,6 +107,12 @@ eight bug fixes (D18): per-case settling, background settle updates the conversa
 rule-based refusal/never-ordered/abuse claims, concession replies, "y", per-conversation locks with a thread-safe
 SQLite connection, 8 s model timeout as a total. The user has tried the live flow by hand (book, resolved).
 
+## Added after that save
+The model request now carries code-written history tags and a case summary instead of any earlier customer text
+(D19); cities, localities, hand-over names and OTPs are masked locally; `scripts/live_check.py` runs reschedule,
+address, return, prepaid and STOP through the live hooks and checks the TMS after each (the user runs it).
+Eval rerun with the model is still to be done by the user (`!`, needs the key).
+
 ## Next session, in order
 1. Push `main` (user has not asked yet) and decide whether to rewrite the two early commits that carry the
    co-author trailer (needs a force-push; ask first).

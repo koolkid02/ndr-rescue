@@ -99,7 +99,6 @@ def test_every_purpose_is_decided_on_purpose() -> None:
     assert passing == {Purpose.GENERAL}
 
 
-def test_uncued_places_in_a_non_address_case_are_the_known_gap() -> None:
-    # Documented, not hidden: in a non-address case an uncued place name is not detected, so it
-    # would pass. test_known_failures counts these; the ADDRESS_ISSUE rule above is the backstop.
-    assert _ask("Deliver at Koramangala", "COD_NOT_READY") is not None
+def test_a_listed_place_without_a_cue_now_blocks_the_text() -> None:
+    # Koramangala is in the local place list: masked, and the model is not called for that message.
+    assert _ask("Deliver at Koramangala", "COD_NOT_READY") is None

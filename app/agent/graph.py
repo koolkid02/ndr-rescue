@@ -24,10 +24,12 @@ from app.agent.resolve.resolver import SafeFields, resolve
 from app.agent.routing import address_claim, route
 from app.agent.rules import DEFAULT_CUTOFFS, Cutoffs, RuleViolation, slots_left_today
 from app.db import conversations as db
+from app.llm.context import case_for_model
 from app.llm.intent import IntentClassifier, IntentRequest
 from app.messages.templates import AGAIN_OF, again_key, fmt_date, render
 from app.privacy.masker import mask_turn
 from app.privacy.model_gate import Purpose, address_detected, customer_text_for_model
+from app.privacy.places import has_possible_name
 from app.privacy.safe_text import GuardBlocked, SafeText
 from app.tms.errors import TmsError
 
@@ -54,6 +56,7 @@ class TurnState(TypedDict, total=False):
     fields: SafeFields
     view: AddressView
     address_seen: bool
+    uncertain: bool
     claim: str | None
     date_reason: str
     action: Action
@@ -112,6 +115,7 @@ def build_graph(rt: Runtime) -> Any:
             "language": msg.language,
             "masked_text": msg.text,
             "address_seen": address_detected(res.decisions),
+            "uncertain": has_possible_name(str(msg.text)),
         }
 
     # ------------------------------------------------------------------ resolve
@@ -178,11 +182,28 @@ def build_graph(rt: Runtime) -> Any:
             masked,
             reason_code=conv.reason_code,
             address_detected=state.get("address_seen", True),  # unknown counts as "an address was seen"
+            uncertain=state.get("uncertain", True),  # a possible name or place: no call
         )
         if text is None:
             return no_claim  # an address case, or an address in the message: the model sees nothing
         res = rt.classifier.classify(
-            IntentRequest(text, state.get("language", "unknown"), conv.stage, conv.reason_code)
+            IntentRequest(
+                text,
+                state.get("language", "unknown"),
+                conv.stage,
+                conv.reason_code,
+                case_for_model(
+                    reason_code=conv.reason_code,
+                    stage=conv.stage,
+                    last_key=conv.last_key,
+                    partial_day=conv.partial_day,
+                    partial_slot=conv.partial_slot,
+                    booked=(conv.booked.day, conv.booked.slot) if conv.booked else None,
+                    language=conv.language,
+                    turns=conv.turns,
+                    today=rt.today(),
+                ),
+            )
         )
         db.add_llm_call(rt.conn, conv.case_id, state["trace_id"], "classify", res, rt.clock())
         audit(conv, state, "classify", res.status, {"intent": res.intent, "confidence": res.confidence})
@@ -301,6 +322,8 @@ def build_graph(rt: Runtime) -> Any:
     # ------------------------------------------------------------------ reply
     def reply(state: TurnState) -> dict[str, Any]:
         conv = conv_of(state)
+        conv.turns.extend(turn_kinds(state))  # after the model call: this turn is history for the next
+        del conv.turns[:-12]
         texts: list[str] = []
         for key, extra in state.get("reply_keys", []):
             asked = key
@@ -338,6 +361,38 @@ def build_graph(rt: Runtime) -> Any:
 
 
 # ---------------------------------------------------------------------- helpers
+
+
+def turn_kinds(state: TurnState) -> list[tuple[str, str, str]]:
+    """What the customer did this turn, as (kind, date, slot) from resolved fields: never their words."""
+    f = state.get("fields")
+    if f is None or state.get("blocked"):
+        return [("other", "", "")]
+    out: list[tuple[str, str, str]] = []
+    day = "" if isinstance(f.date, str) else f.date.isoformat()
+    slot = "" if f.slot == "unknown" else str(f.slot)
+    if day or slot:
+        out.append(("wants", day, slot))
+    elif f.time_hint != "none":
+        out.append(("time", "", ""))
+    if f.confirmation in ("yes", "no"):
+        out.append((str(f.confirmation), "", ""))
+    if (
+        f.has_house_number
+        or f.has_landmark
+        or f.has_city
+        or f.pincode != "missing"
+        or state.get("address_seen")
+    ):
+        out.append(("address", "", ""))
+    if f.payment != "none":
+        out.append(("payment", "", ""))
+    if f.concession:
+        out.append(("concession", "", ""))
+    claim = f.claim_hint if f.claim_hint != "none" else (state.get("claim") or "none")
+    if claim in ("refusal", "never_ordered", "abuse", "address_wrong", "off_topic"):
+        out.append((str(claim), "", ""))
+    return out or [("other", "", "")]
 
 
 def compose(rt: Runtime, conv: Conversation, key: str, extra: dict[str, str]) -> tuple[str, str]:

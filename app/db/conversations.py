@@ -23,6 +23,7 @@ _ENTITY_TYPE = {
     "PHONE_NUMBER": "phone", "IN_PINCODE": "pincode", "UPI_ID": "upi", "EMAIL_ADDRESS": "email",
     "URL": "link", "COORDINATES": "address", "ID_NUMBER": "id_number", "PERSON": "name",
     "ADDRESS": "address", "LANDMARK": "landmark",
+    "PLACE": "address", "OTP": "id_number",  # no new schema values: a place is address, a code is an id
 }  # fmt: skip
 
 

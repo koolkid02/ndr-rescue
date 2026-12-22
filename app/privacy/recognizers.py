@@ -18,7 +18,7 @@ from presidio_analyzer import (
     RecognizerResult,
 )
 
-from app.privacy import cues
+from app.privacy import cues, places
 
 PHONE = "PHONE_NUMBER"
 PINCODE = "IN_PINCODE"
@@ -30,6 +30,8 @@ ID_NUMBER = "ID_NUMBER"
 PERSON = "PERSON"
 ADDRESS = "ADDRESS"
 LANDMARK = "LANDMARK"
+OTP = "OTP"
+PLACE = "PLACE"
 
 _D = r"[\s.\-]?"  # optional separator between digits
 
@@ -115,13 +117,31 @@ class CueRecognizer(EntityRecognizer):
         ]
 
 
+_OTP_WORD = r"(?:otp|o\.t\.p|ओटीपी|ஓடிபி|ఓటీపీ|ಒಟಿಪಿ|verification\s+code|one[\s-]time\s+(?:password|code))"
+_OTP_RX = [
+    regex.compile(rf"(?<![\w]){_OTP_WORD}(?![\w])[^\d\n]{{0,25}}(?P<d>(?<!\d)\d{{4,8}}(?!\d))", regex.I),
+    regex.compile(rf"(?P<d>(?<!\d)\d{{4,8}}(?!\d))[^\d\n]{{0,25}}(?<![\w]){_OTP_WORD}(?![\w])", regex.I),
+]
+
+
+def find_otp_spans(text: str) -> list[cues.CueSpan]:
+    """The digits of a one-time code next to the word "OTP". They are an OTP, not a pincode."""
+    return [cues.CueSpan(m.start("d"), m.end("d"), "OTP-01") for rx in _OTP_RX for m in rx.finditer(text)]
+
+
+def find_name_spans(text: str) -> list[cues.CueSpan]:
+    return cues.find_name_cue_spans(text) + places.find_handover_names(text)
+
+
 def build_registry() -> RecognizerRegistry:
     registry = RecognizerRegistry(supported_languages=["en"])
     for rec in _pattern_recognizers():
         registry.add_recognizer(rec)
-    registry.add_recognizer(CueRecognizer("name_cue", PERSON, cues.find_name_cue_spans))
+    registry.add_recognizer(CueRecognizer("name_cue", PERSON, find_name_spans))
     registry.add_recognizer(CueRecognizer("address_cue", ADDRESS, cues.find_address_spans))
     registry.add_recognizer(CueRecognizer("landmark_cue", LANDMARK, cues.find_landmark_spans))
+    registry.add_recognizer(CueRecognizer("otp", OTP, find_otp_spans))
+    registry.add_recognizer(CueRecognizer("place", PLACE, places.find_place_spans))
     return registry
 
 

@@ -230,3 +230,28 @@ The pin cuts bad pincodes and typing, so the loop guard rarely fires; it does no
   connection locks each statement and commit and reads SELECTs to the end under the lock. The model call is
   never made while holding a lock.
 - **Model timeout:** 8 s in total, the 503 retry included.
+
+## D19. What the model is sent (2026-12-22)
+- **No earlier customer text, masked or not.** Each earlier turn becomes tags from a closed list in
+  `app/llm/context.py`, built from resolved fields only ("[customer: wants tomorrow evening]", "[customer: shared
+  address]", "[customer: said no]"); the last 6 are sent, dates relative to today. Only the newest message goes as
+  masked text, inside `<message>` tags, with `<` and `>` removed so it cannot close the tag. We chose tags over
+  "the last 6 masked messages" because masking cannot catch every locality or name, and a leak would be repeated
+  on every later call.
+- **Case summary** (code-written): stage, the last question we asked, the day and slot so far, what is booked,
+  language. The system prompt holds the role, the rules and the approved facts, never customer text.
+- **ADDRESS_ISSUE: no request at all** (no summary, no history, no text). `case_for_model` also returns None for it.
+- **Local place list** (`app/privacy/places.py`): about 450 Indian cities and localities, a few native-script
+  names, multi-word places, and a fuzzy match (one edit; two for words over 8 letters) for words of 5+ letters,
+  with an exemption list of ordinary words. Placeholder `{place}`. A place, even a fuzzy one, means no model
+  call for that message. The list is general knowledge, not exhaustive.
+- **Names:** "give it to Rahul", "Rahul ko de dena", "Rahul will collect" (also Hindi and Tamil) become `{name}`;
+  a role or pronoun ("the guard", "mujhe") is not a name. A capitalised Latin word that is not at the start of
+  a sentence, not an acronym and not a known word is an *uncertain name*: the model is not called and the fixed
+  reply is used. A name in lower case or in another script, with no cue, is still not caught: the known gap.
+- **OTP** next to the word "OTP" (English, Hindi, Tamil, Telugu, Kannada) is `{otp}`, not `{pincode}`. In the
+  database a place is stored as an `address` entity and an OTP as `id_number` (no schema change).
+- Tests read the whole request body (system prompt, config, case, tags, message) for PII.
+- Open: the eval was last run at 98.2% (rules plus model, 8 s). Rerun it with the new gate and compare; more
+  messages now skip the model (any capitalised unknown word), so expect the model's share to fall a little.
+

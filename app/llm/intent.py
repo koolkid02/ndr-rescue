@@ -8,6 +8,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Literal, Protocol
 
+from app.llm.context import CaseSummary
 from app.privacy.safe_text import SafeText
 
 Intent = Literal[
@@ -30,6 +31,7 @@ class IntentRequest:
     language: str
     stage: str
     reason_code: str
+    case: CaseSummary | None = None  # code-written summary and history tags; never customer text
 
 
 @dataclass(frozen=True)

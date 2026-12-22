@@ -19,8 +19,6 @@ CUSTOMER = "Kavya Sharma"
 NO_CUE_NAMES = [
     ("hinglish-subject", "Priya ne order kiya tha", "Priya"),
     ("hinglish-bhai", "Rajesh bhai ko call karo", "Rajesh"),
-    ("en-deliver-to", "Deliver to Suresh Kumar please", "Suresh"),
-    ("en-title", "Mr Iyer will receive it", "Iyer"),
     ("en-weak-cue-lowercase", "i am suresh", "suresh"),
     ("hi-subject", "प्रिया ने ऑर्डर किया था", "प्रिया"),
     ("ta-subject", "பிரியா ஆர்டர் செய்தார்", "பிரியா"),
@@ -28,20 +26,12 @@ NO_CUE_NAMES = [
     ("kn-subject", "ಪ್ರಿಯಾ ಆರ್ಡರ್ ಮಾಡಿದ್ದಾರೆ", "ಪ್ರಿಯಾ"),
 ]
 
-# Places typed with no cue word. The masker cannot know a locality or city from any other word,
+# Places typed with no cue word that are not in the local list (app/privacy/places.py; the listed ones are
+# tested in test_places.py). The masker cannot know a locality or city from any other word,
 # which is why the address phase sends the model no customer text at all (test_model_gate.py).
 UNCUED_PLACES = [
-    ("locality-koramangala", "Deliver at Koramangala", "Koramangala"),
-    ("locality-whitefield", "Whitefield mein hai ghar", "Whitefield"),
-    ("locality-bandra", "Bandra West, Mumbai", "Bandra"),
-    ("locality-banjara", "Banjara Hills Hyderabad", "Banjara"),
-    ("locality-adyar", "Adyar, Chennai", "Adyar"),
     ("locality-hindi", "कोरमंगला में रहता हूँ", "कोरमंगला"),
     ("locality-tamil", "அடையாறு", "அடையாறு"),
-    ("city-bengaluru", "Bengaluru", "Bengaluru"),
-    ("city-mumbai-in-sentence", "I live in Mumbai", "Mumbai"),
-    ("city-unlisted", "Ranchi", "Ranchi"),
-    ("city-hindi", "मैं दिल्ली में हूँ", "दिल्ली"),
     ("city-tamil", "சென்னையில் இருக்கிறேன்", "சென்னை"),
 ]
 

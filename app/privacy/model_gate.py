@@ -3,7 +3,8 @@
 The model gets no customer text at all, masked or not, when:
   * the case is an ADDRESS_ISSUE (for the whole case), or
   * an address was detected in the message (house, locality, landmark, pincode, link, coordinates), or
-  * the reason code is not one we know to be non-address.
+  * the reason code is not one we know to be non-address, or
+  * a possible name or place is uncertain (a capitalised word we do not know, or a fuzzy place match).
 Masking cannot catch a locality or city typed without a cue word ("Koramangala", "Whitefield"),
 and a place name is exactly what must never reach a model. In those cases the model is told the
 language, the situation and which fields are missing, and nothing the customer typed.
@@ -28,7 +29,7 @@ class Purpose(StrEnum):
 _NON_ADDRESS_REASONS = frozenset(
     {"CUSTOMER_NOT_REACHABLE", "FUTURE_DELIVERY_REQUESTED", "CUSTOMER_REFUSED", "COD_NOT_READY"}
 )
-_ADDRESS_ENTITY_TYPES = frozenset({"ADDRESS", "LANDMARK", "IN_PINCODE", "COORDINATES", "URL"})
+_ADDRESS_ENTITY_TYPES = frozenset({"ADDRESS", "LANDMARK", "IN_PINCODE", "COORDINATES", "URL", "PLACE"})
 
 
 def address_detected(decisions: Iterable[Decision], *, city_found: bool = False) -> bool:
@@ -37,13 +38,18 @@ def address_detected(decisions: Iterable[Decision], *, city_found: bool = False)
 
 
 def customer_text_for_model(
-    purpose: Purpose, text: SafeText, *, reason_code: str | None, address_detected: bool
+    purpose: Purpose,
+    text: SafeText,
+    *,
+    reason_code: str | None,
+    address_detected: bool,
+    uncertain: bool = False,
 ) -> SafeText | None:
     """The customer's words as a model may see them, or None for "send no customer text"."""
     if purpose is not Purpose.GENERAL:
         return None
     if reason_code not in _NON_ADDRESS_REASONS:
         return None
-    if address_detected:
+    if address_detected or uncertain:  # uncertain: a possible name or place we cannot place
         return None
     return text

@@ -54,6 +54,9 @@ real sandbox):
 reminder, delivery of desk replies, per-brand config, Telugu and Kannada replies (they fall back to English),
 `docs/discovery.md`, a runbook. See [`docs/handoff.md`](docs/handoff.md) for the order.
 
+Check a live deployment (five flows through the hooks, then the TMS; the key stays in the environment):
+`TMS_API_KEY=... uv run python scripts/live_check.py https://<service>.onrender.com --reschedule AWB1 --address AWB2 --return AWB3 --prepaid AWB4 --stop AWB5`
+
 Run the API: `uv run --env-file .env uvicorn --factory app.main:app_factory`
 (set `EVAL_HOOKS_ENABLED=true` to switch the hooks on).
 

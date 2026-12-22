@@ -37,11 +37,13 @@ _PLACEHOLDER = {
     rec.PERSON: "{name}",
     rec.ADDRESS: "{address}",
     rec.LANDMARK: "{landmark}",
+    rec.OTP: "{otp}",
+    rec.PLACE: "{place}",
 }
 # When spans overlap, the earlier type in this list names the merged span.
 _PRIORITY = [
-    rec.PHONE, rec.ID_NUMBER, rec.UPI, rec.EMAIL, rec.URL, rec.PERSON,
-    rec.GEO, rec.LANDMARK, rec.ADDRESS, rec.PINCODE,
+    rec.PHONE, rec.OTP, rec.ID_NUMBER, rec.UPI, rec.EMAIL, rec.URL, rec.PERSON,
+    rec.GEO, rec.LANDMARK, rec.ADDRESS, rec.PLACE, rec.PINCODE,
 ]  # fmt: skip
 _NER_TYPES = {"PERSON": rec.PERSON, "LOCATION": rec.ADDRESS, "ADDRESS": rec.ADDRESS}
 
@@ -113,7 +115,7 @@ def _analyzer() -> AnalyzerEngine:
 def _detector(rule_id: str) -> str:
     if rule_id.startswith("NAME-ORDER"):
         return "order_record"
-    if rule_id.startswith(("NAME-CUE", "ADDR-", "LM-")):
+    if rule_id.startswith(("NAME-CUE", "NAME-HANDOVER", "ADDR-", "LM-", "PLACE-")):
         return "rules"
     if rule_id.startswith("NER-"):
         return "ner"
@@ -214,6 +216,13 @@ def _mask_turn(
             if kind is None:
                 raise GuardBlocked("NER-UNKNOWN-LABEL")  # a label we cannot place is doubt
             found.append((_Span(n.start, n.end, kind), f"NER-{n.label}"))
+
+    otp = [s for s, _ in found if s.type == rec.OTP]
+    found = [  # the digits next to the word OTP are a one-time code, not a pincode
+        (s, r)
+        for s, r in found
+        if not (s.type == rec.PINCODE and any(s.start < o.end and o.start < s.end for o in otp))
+    ]
 
     decisions = Counter((s.type, rule, _detector(rule)) for s, rule in found)
     merged = _merge([s for s, _ in found], joined)

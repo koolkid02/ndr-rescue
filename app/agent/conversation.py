@@ -61,6 +61,9 @@ class Conversation:
     repeats: int = 0  # how many times in a row the same question has just been sent again
     last_sig: tuple[str, tuple[tuple[str, str], ...]] | None = None
     last_key: str | None = None  # the last reply key sent: the same question twice in a row is reworded
+    turns: list[tuple[str, str, str]] = field(
+        default_factory=list
+    )  # (kind, date, slot) per customer turn: tags, never text
     awaiting_city: bool = False  # we just asked for the city: a short plain reply is that city
 
     def context(
