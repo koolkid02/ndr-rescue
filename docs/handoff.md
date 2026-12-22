@@ -46,7 +46,7 @@ Output is aggregates and conversation IDs only, saved to `evals/results/` (gitig
 - **API (`app/main.py`, `app/chat/eval_hooks.py`)**: the two `/api/eval` hooks, off unless `EVAL_HOOKS_ENABLED`;
   the TMS key is memory-only and never echoed. A background loop retries unsettled writes.
 - **LLM intent layer (`app/llm`)**: Gemini adapter behind an interface; short timeout; confidence floor; circuit
-  breaker; rules fallback; every call logged to `llm_calls`. It can escalate a possible STOP to the desk but
+  breaker; rules fallback; every call logged to `llm_calls`. It can escalate a possible STOP to the desk (since D20 a confident opt_out is a real STOP) but
   never decide one. Built and unit-tested against a fake; **not yet working live** (see below).
 - **Prepaid (D16)**: `app/tms/payment_writes.py`, `app/agent/resolve/payment.py`; built against the fake TMS. The real
   sandbox response shape is NOT yet probed (script run by the user, `payment_mode` on the shipment is assumed).
