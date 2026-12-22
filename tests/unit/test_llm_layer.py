@@ -213,3 +213,37 @@ def test_the_settings_limit_reaches_the_classifier() -> None:
 
     clf = build_classifier(Settings(llm_provider="gemini", gemini_api_key="k", llm_max_rpm=12))
     assert clf is not None and clf._max_rpm == 12  # type: ignore[attr-defined]
+
+
+# ---------------------------------------------------------------- the 8 s budget is a total
+
+
+def test_the_default_timeout_is_8_seconds_in_total(monkeypatch: pytest.MonkeyPatch) -> None:
+    from app.config import Settings
+
+    monkeypatch.delenv("LLM_TIMEOUT_SECONDS", raising=False)
+    assert Settings().llm_timeout_seconds == 8.0 and Settings.from_env().llm_timeout_seconds == 8.0
+
+
+def test_the_example_env_and_the_render_blueprint_say_8() -> None:
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parents[2]
+    assert "LLM_TIMEOUT_SECONDS=8 " in (root / ".env.example").read_text()
+    blueprint = (root / "render.yaml").read_text()
+    assert 'key: LLM_TIMEOUT_SECONDS\n        value: "8"' in blueprint
+
+
+def test_a_503_and_its_retry_never_take_more_than_8_seconds_in_total() -> None:
+    clock, calls = _Clock(), []
+
+    def post(url, headers, body, timeout):  # type: ignore[no-untyped-def]
+        calls.append(timeout)
+        clock.t += 3.0 if len(calls) == 1 else min(timeout, 6.0)  # the retry is slow too, up to its allowance
+        return _unavailable()
+
+    g = gemini(post, timeout=8.0, clock=clock, sleep=lambda s: setattr(clock, "t", clock.t + s))
+    r = g.classify(req())
+    assert r.status == "error" and r.http_status == 503 and len(calls) == 2
+    assert calls[0] == 8.0 and calls[1] <= 8.0 - 3.0  # the retry may use only what the first left over
+    assert clock.t <= 8.0 + 1e-9  # the whole thing, retry included

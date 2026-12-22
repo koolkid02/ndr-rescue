@@ -64,7 +64,7 @@ class GeminiClassifier:
         api_key: str,
         model: str,
         *,
-        timeout: float = 1.5,
+        timeout: float = 8.0,  # one budget for the call and its single 503 retry
         price_in_usd_per_m: float = 0.0,
         price_out_usd_per_m: float = 0.0,
         usd_to_inr: float = 88.0,

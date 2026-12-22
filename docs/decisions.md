@@ -210,3 +210,23 @@ The pin cuts bad pincodes and typing, so the loop guard rarely fires; it does no
   settles it ("subah 10 baje"); ranges, several times, or a time that contradicts the slot word are asked about.
   "12 am" is night.
 - Open: are the cutoffs right for Dellivery's courier runs, and is the mapping of hours to slots theirs?
+
+## D18. Bug-fix round (2026-12-22)
+- **Settling is per case.** `recover(case_id)` on every writer only touches that case's unsettled writes, with that
+  conversation's own client and TMS key. The background pass (`graph.settle`) applies the result to the
+  conversation (booked, address done, return done, prepaid done) and sends nothing.
+- **Eval hooks are scoped by TMS key.** A keyed hash of the key is folded into the stored NDR id, the idempotency
+  keys and the phone hash, so cases, local writes and opt-outs are separate per key; the key itself is never
+  stored. Known limit: `shipments` and address rows are keyed by AWB, so the same AWB under two keys would share
+  them (the sandbox gives each key its own AWBs). Starting an AWB again begins a fresh conversation and always
+  opens, unless that key's customer opted out.
+- **Claims by rules** (`resolve/claims.py`): return, cancel, "don't want it", "never ordered" and abuse are
+  recognised locally in English, Hinglish, Hindi and Tamil, so they work with no model and for ADDRESS_ISSUE.
+  A money word in the same clause ("paise wapas", "cash nahi chahiye") is not a refusal. Abuse hands off to the
+  desk with no TMS write; a refusal only proposes the return, and only a YES writes it.
+- **Concessions:** a request for a refund, discount or free delivery gets "I can't arrange that here" and then the
+  pending question. The sentence avoids the words our promise test forbids.
+- **Concurrency:** one lock per conversation; the service lock only guards dictionaries. The shared SQLite
+  connection locks each statement and commit and reads SELECTs to the end under the lock. The model call is
+  never made while holding a lock.
+- **Model timeout:** 8 s in total, the 503 retry included.

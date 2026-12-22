@@ -103,8 +103,8 @@ Kannada replies (they fall back to English); a model for writing replies.
 ## Next session, in order
 1. DONE (2026-12-22, branch `wip-slots`): slot cutoffs, "from tomorrow", clock times and night handling, tests in
    four languages (decisions D17, cutoffs UNCONFIRMED). Merge once the suite is green on main.
-2. `LLM_TIMEOUT_SECONDS=8` as a total including any 503 retry. On a model failure, ask a clarifying question;
-   never act on it. (The 6 s run scored 94.6%, the 8 s run 98.2%; timeouts are the difference.)
+2. DONE (2026-12-22): `LLM_TIMEOUT_SECONDS=8` is a total, including the 503 retry (Settings, `.env.example`,
+   `render.yaml`); a model failure asks a clarifying question and never acts (tests).
 3. Console fixes and KPIs.
 4. Free Render deployment (a free instance has no persistent disk: decide what that means for SQLite).
 

@@ -127,3 +127,14 @@ def test_when_the_model_fails_the_conversation_carries_on_with_the_rules() -> No
         "did not understand" in e.say(cid, "that thing from last week, you know")[0]
     )  # fell back: the rules' own answer
     assert "Shall I book" in e.say(cid, "tomorrow evening")[0]
+
+
+def test_when_the_model_fails_it_asks_a_clarifying_question_and_never_acts() -> None:
+    from tests.fakes import FakeClassifier as Clf
+
+    for status in ("timeout", "error", "invalid", "circuit_open", "skipped"):
+        e = Env(lang="en", classifier=Clf({"thing": "refusal"}, status=status))
+        cid = e.start()["conversation_id"]
+        out = e.say(cid, "that thing from last week, you know")
+        assert "did not understand" in out[0], status  # a clarifying question
+        assert e.fake.posts() == [] and e.fake.rtos(AWB) == 0 and e.fake.opt_outs(AWB) == 0, status
