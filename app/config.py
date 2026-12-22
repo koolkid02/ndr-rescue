@@ -25,6 +25,7 @@ class Settings:
     gemini_api_key: str = field(default="", repr=False)  # from the environment only; never logged or shown
     llm_timeout_seconds: float = 8.0  # one budget for the call AND its single 503 retry, in total
     llm_min_confidence: float = 0.6
+    llm_stop_confidence: float = 0.85  # the model's opt_out at or above this is a real STOP
     llm_breaker_after: int = 3  # consecutive failures before the model is skipped for a while
     llm_thinking_level: str | None = None  # opt-in, Gemini 3.x: minimal, low, medium or high
     llm_thinking_budget: int | None = (
@@ -60,6 +61,7 @@ class Settings:
             gemini_api_key=e.get("GEMINI_API_KEY", ""),
             llm_timeout_seconds=float(e.get("LLM_TIMEOUT_SECONDS", "8")),
             llm_min_confidence=float(e.get("LLM_MIN_CONFIDENCE", "0.6")),
+            llm_stop_confidence=float(e.get("LLM_STOP_CONFIDENCE", "0.85")),
             llm_breaker_after=int(e.get("LLM_BREAKER_AFTER", "3")),
             llm_thinking_level=(e.get("LLM_THINKING_LEVEL") or "").lower() or None,
             llm_thinking_budget=int(e["LLM_THINKING_BUDGET"]) if e.get("LLM_THINKING_BUDGET") else None,

@@ -64,17 +64,15 @@ def test_a_return_after_a_booking_goes_to_the_desk_not_the_tms() -> None:
     assert "NDR team" in e.say(cid, "I never ordered this")[0] and e.fake.rtos(AWB) == 0
 
 
-def test_the_model_never_overrides_stop_and_cannot_stop_anyone_on_its_own() -> None:
+def test_the_model_never_overrides_a_rules_stop_and_a_confident_opt_out_is_a_stop() -> None:
     clf = FakeClassifier(ANSWERS)
     e = Env(lang="en", classifier=clf)
     cid = e.start()["conversation_id"]
     assert e.say(cid, "STOP") and clf.seen == []  # a rules STOP never reaches the model
     e2 = Env(lang="en", classifier=FakeClassifier(ANSWERS))
     c2 = e2.start()["conversation_id"]
-    assert e2.say(c2, "leave me out of this") == []  # the model suspects a stop: no more automatic messages
-    assert e2.fake.opt_outs(AWB) == 0 and [
-        r[0] for r in e2.app.state.conn.execute("SELECT reason FROM handoffs")
-    ] == ["llm_suspects_opt_out"]
+    assert len(e2.say(c2, "leave me out of this")) == 1  # the model is sure (0.9): a real STOP, one goodbye
+    assert e2.fake.opt_outs(AWB) == 1  # see test_model_opt_out.py for the unsure case
 
 
 def test_abuse_ends_politely_and_off_topic_is_steered_back() -> None:

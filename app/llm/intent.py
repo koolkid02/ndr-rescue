@@ -51,6 +51,7 @@ class IntentResult:
         ""  # the provider's error type (e.g. RESOURCE_EXHAUSTED) or the exception class: never message text
     )
     retry_after: float = 0.0  # seconds the provider asked us to wait, if it said so
+    low_intent: str | None = None  # the intent the model named below the confidence floor (never acted on)
 
 
 class IntentClassifier(Protocol):

@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import date, datetime
 from typing import Any, TypedDict
 
@@ -72,6 +72,7 @@ class Runtime:
     conversations: dict[str, Conversation] = field(default_factory=dict)
     classifier: IntentClassifier | None = None
     cutoffs: Cutoffs = DEFAULT_CUTOFFS
+    stop_confidence: float = 0.85
 
     def today(self) -> date:
         return today_ist(self.clock())
@@ -124,6 +125,8 @@ def build_graph(rt: Runtime) -> Any:
         raw = db.raw_text(rt.conn, state["message_id"])  # local only: nothing here reaches a model
         res = resolve(raw, rt.today())
         f = res.safe
+        if f.confirmation != "unknown" and not yes_no_pending(conv):
+            f = replace(f, confirmation="unknown")  # "the size is wrong" is not a no: nobody asked yes or no
         by = {d.field: d for d in res.decisions}
         found: list[tuple[str, str, str]] = []
         if not isinstance(f.date, str):
@@ -207,7 +210,12 @@ def build_graph(rt: Runtime) -> Any:
         )
         db.add_llm_call(rt.conn, conv.case_id, state["trace_id"], "classify", res, rt.clock())
         audit(conv, state, "classify", res.status, {"intent": res.intent, "confidence": res.confidence})
-        return {"claim": res.intent}
+        claim = res.intent
+        if claim == "opt_out" and res.confidence < rt.stop_confidence:
+            claim = "opt_out_unsure"  # not sure enough to stop anyone: pause and flag the desk
+        elif claim is None and res.low_intent == "opt_out":
+            claim = "opt_out_unsure"  # named below the floor: still worth a person's look
+        return {"claim": claim}
 
     # ------------------------------------------------------------------ decide
     def decide_node(state: TurnState) -> dict[str, Any]:
@@ -361,6 +369,17 @@ def build_graph(rt: Runtime) -> Any:
 
 
 # ---------------------------------------------------------------------- helpers
+
+
+def yes_no_pending(conv: Conversation) -> bool:
+    """True when our last question wanted yes or no, the only time those words are an answer."""
+    return (
+        conv.stage == "confirming"
+        or conv.addr_stage in ("confirm_file", "confirm_new")
+        or conv.rto_stage == "confirm"
+        or conv.pay_stage in ("offer", "confirm")
+        or conv.awaiting_city  # a bare yes or no is then not taken as the city
+    )
 
 
 def turn_kinds(state: TurnState) -> list[tuple[str, str, str]]:

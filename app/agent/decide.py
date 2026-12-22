@@ -82,6 +82,8 @@ def decide(
         return Action("opt_out", why="stop")  # whatever else the message says, whatever state we are in
     if blocked:
         return Action("handoff", why="guard_blocked")  # nothing about the text is trusted
+    if claim == "opt_out":  # the model was sure (code checked its confidence): a real STOP
+        return Action("opt_out", why="llm_stop")
     if f.opt_out == "unknown":
         return Action("handoff", why="ambiguous_stop")  # a person decides, we never guess
     if ctx.stage == "handoff":
@@ -127,7 +129,7 @@ def decide(
         "confirm_file",
         "confirm_new",
     ):
-        if claim == "opt_out":
+        if claim == "opt_out_unsure":
             return Action("soft_stop", why="llm_suspects_opt_out")
         if claim == "abuse":
             return Action("handoff", why="abuse")
@@ -158,7 +160,9 @@ def decide(
             return Action("ask_address", why="declined_new_address")
         return _unclear(ctx, "confirm_new_address")
 
-    if claim == "opt_out":  # only ever raised by the model: it may escalate to a person, never decide STOP
+    if (
+        claim == "opt_out_unsure"
+    ):  # the model named opt_out without enough confidence: pause and flag the desk, no TMS write
         return Action("soft_stop", why="llm_suspects_opt_out")
     if claim == "abuse":
         return Action("handoff", why="abuse")  # end politely, a person follows up, no TMS write

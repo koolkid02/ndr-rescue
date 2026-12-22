@@ -73,7 +73,12 @@ class ConversationService:
         self._conv_locks: dict[str, threading.RLock] = {}
         self._limiters: dict[str, RateLimiter] = {}  # per TMS key, in memory only
         self._rt = Runtime(
-            conn, clock, settings.raw_retention_days, classifier=classifier, cutoffs=settings.cutoffs()
+            conn,
+            clock,
+            settings.raw_retention_days,
+            classifier=classifier,
+            cutoffs=settings.cutoffs(),
+            stop_confidence=settings.llm_stop_confidence,
         )
         self._graph = build_graph(self._rt)
         self._by_ndr: dict[str, str] = {}

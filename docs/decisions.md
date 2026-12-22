@@ -255,3 +255,19 @@ The pin cuts bad pincodes and typing, so the loop guard rarely fires; it does no
 - Open: the eval was last run at 98.2% (rules plus model, 8 s). Rerun it with the new gate and compare; more
   messages now skip the model (any capitalised unknown word), so expect the model's share to fall a little.
 
+
+## D20. Model opt_out, yes/no words, held-out set (2026-12-22)
+- **A confident model opt_out is a real STOP.** At or above `LLM_STOP_CONFIDENCE` (0.85) the code does what it
+  does for a rules STOP: local block first, then the TMS opt-out, one acknowledgement, silence after. Below it,
+  and also when the model names opt_out under the 0.6 floor, nothing is written: the conversation is paused and
+  the desk is flagged (`llm_suspects_opt_out`). A failed or slow call stops nobody. This replaces "the model may
+  only escalate": the model still never writes anything itself, code checks the confidence and acts.
+- **Yes/no words are an answer only when we asked a yes/no question** (booking confirm, address confirm, return
+  confirm, prepaid offer/confirm, or the city question where a bare yes/no must not become a city). Anywhere else
+  "wrong", "no" and "ok" inside a sentence are not an answer, so "the size is wrong for me, take it away" reaches
+  the model and becomes a return proposal.
+- **Money dates:** a day tied to salary or money ("salary comes on friday") is dropped as a delivery day and read
+  as no cash (offer prepaid or another slot).
+- **Held-out set** (`evals/heldout_messages.jsonl`, 60 messages, 15 per language, `evals/heldout_eval.py`):
+  written after the rules were frozen and not used to tune anything. Rule fixes follow causes, never phrases
+  copied from this set. First score, rules only: 81.7% (sample set: 93.5%).
