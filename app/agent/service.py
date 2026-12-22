@@ -243,9 +243,14 @@ class ConversationService:
             if not self._case_exists(case_id):
                 raise ConversationNotFound
             now = self._rt.clock()
-            rescued = outcome in ("reattempt", "address_update", "prepaid")
-            db.set_case(self._rt.conn, case_id, "resolved" if rescued else "closed", outcome=outcome,
-                        resolved_at=now if rescued else None)  # fmt: skip
+            done = outcome in (
+                "reattempt",
+                "address_update",
+                "prepaid",
+                "rto",
+            )  # a finished return is resolved too
+            db.set_case(self._rt.conn, case_id, "resolved" if done else "closed", outcome=outcome,
+                        resolved_at=now if done else None)  # fmt: skip
             db.close_handoffs(self._rt.conn, case_id, now)
             conv = self._rt.conversations.get(case_id)
             if conv is not None and conv.stage != "opted_out":

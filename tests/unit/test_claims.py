@@ -34,7 +34,7 @@ NOT_A_CLAIM = [
     "tomorrow evening", "kal shaam", "I will be home after 6", "i don't have cash right now", "cash nahi hai",
     "I don't want to pay cash", "paise wapas karo", "mujhe refund chahiye", "पैसे वापस चाहिए", "कैश नहीं चाहिए",
     "can I pay via upi?", "return home by evening", "what is the cricket score", "yes", "ok",
-    "பணம் வேண்டாம்", "my address is wrong", "please deliver to the office", "Flat 302, Shanti Apartments",
+    "பணம் வேண்டாம்", "please deliver to the office", "Flat 302, Shanti Apartments",
 ]  # fmt: skip
 
 
@@ -73,3 +73,14 @@ def test_requests_for_a_refund_discount_or_free_delivery_are_noticed(text: str) 
 @pytest.mark.parametrize("text", ["tomorrow evening", "cancel it", "what is the delivery date", "yes"])
 def test_other_messages_are_not_concession_requests(text: str) -> None:
     assert not detect_concession(text)
+
+
+@pytest.mark.parametrize(
+    "text",
+    ["My address is wrong", "wrong address", "please change my address", "I have a new address",
+     "mera address galat hai", "address badalna hai", "naya address", "मेरा पता गलत है", "पता बदलना है",
+     "नया पता",
+     "என் முகவரி தவறு", "முகவரியை மாற்ற வேண்டும்", "புதிய முகவரி"],
+)  # fmt: skip
+def test_my_address_is_wrong(text: str) -> None:
+    assert detect_claim(text)[0] == "address_wrong"

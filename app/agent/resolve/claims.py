@@ -14,7 +14,7 @@ import regex
 
 from app.privacy.scripts import normalize
 
-Claim = Literal["none", "refusal", "never_ordered", "abuse"]
+Claim = Literal["none", "refusal", "never_ordered", "abuse", "address_wrong"]
 
 _B = r"(?<![\w])"
 _E = r"(?![\w])"
@@ -76,6 +76,27 @@ _REFUSAL = _rx(
     r"ಬೇಡ|ರದ್ದು|ವಾಪಸ್|ಹಿಂತಿರುಗಿಸ\w*",
 )
 # money or cash talk: "paise wapas karo", "I don't want to pay cash", "नहीं चाहिए छूट" are not a refusal
+_ADDRESS_WRONG = _rx(
+    # English
+    rf"{_B}address\s+(?:is\s+|was\s+|seems\s+)?(?:wrong|incorrect|not\s+(?:correct|right)|different|changed|has\s+changed|mistake)",
+    rf"{_B}(?:wrong|incorrect)\s+address",
+    rf"{_B}(?:change|update|correct|fix|edit)\s+(?:my\s+|the\s+|our\s+)?address",
+    rf"{_B}(?:new|different|another)\s+address",
+    rf"{_B}(?:moved|shifted)\s+(?:to\s+)?(?:a\s+)?(?:new|another)",
+    # Hinglish
+    rf"{_B}address\s+(?:galat|ghalat|sahi\s+nahi|badal\w*|change|badla|alag)",
+    rf"{_B}(?:galat|ghalat)\s+address",
+    rf"{_B}(?:naya|nayi)\s+address",
+    rf"{_B}pata\s+(?:galat|badal\w*)",
+    # Hindi
+    r"(?:पता|एड्रेस|अड्रेस|ऐड्रेस)\s+(?:गलत|ग़लत|बदल\w*|सही\s+नहीं|ठीक\s+नहीं|अलग)",
+    r"(?:गलत|ग़लत)\s+(?:पता|एड्रेस)|नया\s+(?:पता|एड्रेस)",
+    # Tamil
+    r"முகவரி\w*\s*(?:தவறு|தவறாக|தவறானது|சரியில்லை|சரி\s*இல்லை|மாற்ற\w*|மாறி\w*|வேறு)",
+    r"தவறான\s+முகவரி|புதிய\s+முகவரி",
+    # Telugu, Kannada
+    r"చిరునామా\s*(?:తప్పు|మార్చ\w*)|ವಿಳಾಸ\s*(?:ತಪ್ಪು|ಬದಲ\w*)",
+)
 _MONEY = _rx(
     rf"{_B}(?:paise|paisa|rupay\w*|money|refund|amount|payment|cash|discount|coupon|cashback|charge\w*|fees?)(?![\w])",
     r"पैसे|पैसा|रुपये|रिफंड|भुगतान|कैश|छूट|डिस्काउंट|பணம்|ரீஃபண்ட்|கேஷ்|தள்ளுபடி|డబ్బు|ಹಣ",
@@ -106,7 +127,7 @@ _ABUSE = _rx(
 
 def detect_claim(text: str) -> tuple[Claim, str]:
     """(claim, rule id). Abuse wins over the rest (the case ends politely), then "never ordered", then a
-    refusal. "none" when the message claims none of these."""
+    refusal, then "my address is wrong". "none" when the message claims none of these."""
     flat = normalize(text).lower()
     if _ABUSE.search(flat):
         return "abuse", "CLAIM-ABUSE-01"
@@ -115,6 +136,8 @@ def detect_claim(text: str) -> tuple[Claim, str]:
     for clause in regex.split(r"[,.;!?।\n]+", flat):
         if _REFUSAL.search(clause) and not _MONEY.search(clause):
             return "refusal", "CLAIM-REFUSAL-01"
+    if _ADDRESS_WRONG.search(flat):
+        return "address_wrong", "CLAIM-ADDRESS-01"
     return "none", "CLAIM-NONE-01"
 
 

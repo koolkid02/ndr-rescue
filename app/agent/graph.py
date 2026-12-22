@@ -25,7 +25,7 @@ from app.agent.routing import address_claim, route
 from app.agent.rules import DEFAULT_CUTOFFS, Cutoffs, RuleViolation, slots_left_today
 from app.db import conversations as db
 from app.llm.intent import IntentClassifier, IntentRequest
-from app.messages.templates import again_key, fmt_date, render
+from app.messages.templates import AGAIN_OF, again_key, fmt_date, render
 from app.privacy.masker import mask_turn
 from app.privacy.model_gate import Purpose, address_detected, customer_text_for_model
 from app.privacy.safe_text import GuardBlocked, SafeText
@@ -34,6 +34,12 @@ from app.tms.errors import TmsError
 log = logging.getLogger("ndr.agent")
 
 # no point saying "we cannot" when the conversation is ending or has already ended
+# questions we ask the customer: the same one is never sent a third time in a row
+ASKS = frozenset({
+    "ask_when", "ask_day", "ask_slot", "invalid_date", "clarify", "ask_ampm", "night_time", "none_today",
+    "slot_passed", "offer_prepaid", "propose_prepaid", "confirm", "confirm_from_time",
+    "ask_address", "offer_options", "propose_rto", "bad_pincode", "pincode_not_served",
+})  # fmt: skip
 _NO_CONCESSION_REPLY = frozenset({"opt_out", "handoff", "handoff_change", "soft_stop", "no_reply"})
 
 
@@ -233,6 +239,11 @@ def build_graph(rt: Runtime) -> Any:
                 keys.append(("ask_when", {}))
             case "invalid_date":
                 conv.partial_day = None
+                conv.partial_slot = a.slot  # the slot they named is kept; the day is asked again
+                conv.proposal = None
+                if conv.stage == "confirming":
+                    conv.stage = "booked" if conv.booked else "asking"
+                    db.set_case(rt.conn, conv.case_id, "resolved" if conv.booked else "replied")
                 keys.append(("invalid_date", {}))
             case "slot_passed" | "none_today" | "night_time" | "ask_ampm":
                 conv.proposal = None  # nothing stays proposed that we are no longer going to book
@@ -293,9 +304,15 @@ def build_graph(rt: Runtime) -> Any:
         texts: list[str] = []
         for key, extra in state.get("reply_keys", []):
             asked = key
+            sig = (AGAIN_OF.get(key, key), tuple(sorted(extra.items())))
+            conv.repeats = conv.repeats + 1 if key in ASKS and sig == conv.last_sig else 0
+            if conv.repeats >= 2:  # the same question a third time: a person takes over instead
+                handoff(rt, conv, "repeated_question")
+                key, extra, asked, sig = "handoff", {}, "handoff", ("handoff", ())
+            conv.last_sig = sig
             if (
-                state["action"].why == "no_usable_details"
-            ):  # we are asking again because nothing usable came back
+                key != "handoff" and state["action"].why == "no_usable_details"
+            ):  # asking again: nothing usable
                 key = again_key(key, conv.last_key)  # the same question as last time: shorter wording
             conv.last_key, conv.reworded = asked, key != asked
             template, shown = compose(rt, conv, key, extra)
@@ -339,8 +356,9 @@ def compose(rt: Runtime, conv: Conversation, key: str, extra: dict[str, str]) ->
 
 
 def _case_state(conv: Conversation) -> str:
-    return {"asking": "replied", "confirming": "confirming", "writing": "writing", "booked": "resolved",
-            "handoff": "handoff", "opted_out": "closed"}.get(conv.stage, "replied")  # fmt: skip
+    states = {"asking": "replied", "confirming": "confirming", "writing": "writing", "booked": "resolved",
+              "rto_done": "resolved", "handoff": "handoff", "opted_out": "closed"}  # fmt: skip
+    return states.get(conv.stage, "replied")
 
 
 def handoff(rt: Runtime, conv: Conversation, reason: str) -> None:

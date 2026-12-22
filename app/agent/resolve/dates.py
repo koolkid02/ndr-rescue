@@ -41,14 +41,42 @@ _REL: list[tuple[str, int, bool]] = [
     (r"இன்று|ఈ\s?రోజు|ఇవాళ|ಇಂದು", 0, True),
 ]
 _YESTERDAY = r"yesterday|நேற்று|నిన్న|ನಿನ್ನೆ|बीते\s+कल"
-_WEEKDAYS: list[tuple[str, int]] = [
-    (r"monday|mon|somvar|somvaar|सोमवार|திங்கள்|సోమవారం|ಸೋಮವಾರ", 0),
-    (r"tuesday|tue|tues|mangalvar|mangalvaar|मंगलवार|செவ்வாய்|మంగళవారం|ಮಂಗಳವಾರ", 1),
-    (r"wednesday|wed|budhvar|budhvaar|बुधवार|புதன்|బుధవారం|ಬುಧವಾರ", 2),
-    (r"thursday|thu|thurs|guruvar|guruvaar|veervar|वीरवार|गुरुवार|வியாழன்|గురువారం|ಗುರುವಾರ", 3),
-    (r"friday|fri|shukravar|shukrawar|शुक्रवार|வெள்ளி|శుక్రవారం|ಶುಕ್ರವಾರ", 4),
-    (r"saturday|sat|shanivar|shaniwar|शनिवार|சனி|శనివారం|ಶನಿವಾರ", 5),
-    (r"sunday|sun|ravivar|raviwar|itwar|रविवार|ஞாயிறு|ఆదివారం|ಭಾನುವಾರ", 6),
+# (Latin spellings, native-script spellings, weekday). Latin words need a word boundary ("money" is not
+# Monday); native words may carry a suffix (Tamil "செவ்வாய்க்கிழமை", Hindi "सोमवार को"). A bare short name is only
+# a weekday with "ko/tak/ke din" after it, so a person called Ravi or Guru is not a day.
+_WEEKDAYS: list[tuple[str, str, int]] = [
+    (
+        r"monday|mon|somvar|somvaar|somwar|(?:som)\s+(?:ko|tak|ke\s+din)",
+        r"सोमवार|(?:सोम)\s+(?:को|तक|के\s+दिन)|திங்கள்|திங்கட்|సోమవారం|ಸೋಮವಾರ",
+        0,
+    ),
+    (
+        r"tuesday|tue|tues|mangalvar|mangalvaar|mangalwar|(?:mangal)\s+(?:ko|tak|ke\s+din)",
+        r"मंगलवार|(?:मंगल)\s+(?:को|तक|के\s+दिन)|செவ்வாய்|మంగళవారం|ಮಂಗಳವಾರ",
+        1,
+    ),
+    (
+        r"wednesday|wed|budhvar|budhvaar|budhwar|(?:budh)\s+(?:ko|tak|ke\s+din)",
+        r"बुधवार|(?:बुध)\s+(?:को|तक|के\s+दिन)|புதன்|బుధవారం|ಬುಧವಾರ",
+        2,
+    ),
+    (
+        r"thursday|thu|thur|thurs|guruvar|guruvaar|guruwar|veervar|brihaspativar|brihaspatiwar"
+        r"|(?:guru)\s+(?:ko|tak|ke\s+din)",
+        r"गुरुवार|वीरवार|बृहस्पतिवार|(?:गुरु)\s+(?:को|तक|के\s+दिन)|வியாழ|గురువారం|ಗುರುವಾರ",
+        3,
+    ),
+    (
+        r"friday|fri|shukravar|shukrawar|shukravaar|(?:shukra)\s+(?:ko|tak|ke\s+din)",
+        r"शुक्रवार|(?:शुक्र)\s+(?:को|तक|के\s+दिन)|வெள்ளி|శుక్రవారం|ಶುಕ್ರವಾರ",
+        4,
+    ),
+    (
+        r"saturday|sat|shanivar|shaniwar|shanivaar|(?:shani)\s+(?:ko|tak|ke\s+din)",
+        r"शनिवार|(?:शनि)\s+(?:को|तक|के\s+दिन)|சனி|శనివారం|ಶನಿವಾರ",
+        5,
+    ),
+    (r"sunday|sun|ravivar|raviwar|ravivaar|itwar|itvar", r"रविवार|इतवार|ஞாயிறு|ஞாயிற்று|ఆదివారం|ಭಾನುವಾರ", 6),
 ]
 _MONTHS = {
     "jan": 1, "feb": 2, "mar": 3, "apr": 4, "may": 5, "jun": 6,
@@ -76,7 +104,9 @@ def _compile(word: str, suffix_ok: bool) -> regex.Pattern[str]:
 
 
 _REL_C = [(_compile(w, a), n) for w, n, a in _REL]
-_WD_C = [(_compile(w, True), n) for w, n in _WEEKDAYS]
+_WD_C = [(_compile(latin, False), n) for latin, _, n in _WEEKDAYS] + [
+    (_compile(native, True), n) for _, native, n in _WEEKDAYS
+]
 _YESTERDAY_C = _compile(_YESTERDAY, True)
 _FAR_C = _compile(_FAR, False)
 _IN_DAYS = regex.compile(
@@ -91,6 +121,36 @@ _DAY_MONTH = regex.compile(
     rf"(?<![\w])(\d{{1,2}})(?:st|nd|rd|th)?\s*(?:of\s+)?({_MONTH_RX})(?![\w])", regex.I
 )
 _MONTH_DAY = regex.compile(rf"(?<![\w])({_MONTH_RX})\s+(\d{{1,2}})(?:st|nd|rd|th)?(?![\w\d])", regex.I)
+
+
+_NOT_A_DAY_AFTER = (
+    r"(?!\s*(?:floor|main|cross|road|rd|street|block|sector|phase|avenue|lane|ward|stage|layout|mile|km"
+    r"|anniversary|birthday|items?|pieces?|rupees?|rs|inr|kg|am|pm|baje|bje|बजे|மணி|hrs|hours))"
+)
+_DAY_NUMBER = regex.compile(
+    rf"(?<![\w/:.\-₹$])(\d{{1,2}})(?:st|nd|rd|th)(?![\w]){_NOT_A_DAY_AFTER}"  # 24th, on the 24th
+    rf"|(?<![\w])(?:on|by|for)\s+(?:the\s+)?(\d{{1,2}})(?![\d/:.\-]){_NOT_A_DAY_AFTER}"  # on 24
+    r"|(?<![\w/:.\-₹$])(\d{1,2})\s*(?:tarikh|tareekh|taarikh|तारीख|तरीख|तारिख|ஆம்\s*தேதி|தேதி|వ?\s*తేదీ|ನೇ?\s*ತಾರೀಖು)"
+    r"|(?<![\w/:.\-₹$])(\d{1,2})\s*(?:ko|को)(?![\w])",  # 24 ko
+    regex.I,
+)
+_ADDRESS_WORD_BEFORE = regex.compile(
+    r"(?:flat|house|plot|door|room|shop|no|number|block|sector|phase|apt|unit|pincode|pin|rs|rupees?|₹)\.?\s*#?$",
+    regex.I,
+)
+
+
+def _day_of_month(today: date, day: int) -> date | None:
+    """The next date, today or later, with this day number: this month, else next, else the one after."""
+    for step in range(3):
+        month0 = today.month - 1 + step
+        try:
+            d = date(today.year + month0 // 12, month0 % 12 + 1, day)
+        except ValueError:
+            continue  # e.g. the 31st in a 30-day month
+        if d >= today:
+            return d
+    return None
 
 
 def _clause(text: str, start: int, end: int) -> str:
@@ -157,6 +217,15 @@ def resolve_date(text: str, today: date) -> DateResolution:
         d = _mk_date(today, int(m.group(2)), _MONTHS[m.group(1)[:3].lower()], None)
         if d:
             dates[d] = "DATE-NUM-02"
+        work = _blank(work, m.start(), m.end())
+
+    for m in list(_DAY_NUMBER.finditer(work)):
+        n = int(next(g for g in m.groups() if g))
+        if _ADDRESS_WORD_BEFORE.search(work[max(0, m.start() - 14) : m.start()]):
+            continue  # "flat 24 ko", "house no 24": a house number, not a day
+        d = _day_of_month(today, n) if 1 <= n <= 31 else None
+        if d:
+            dates[d] = "DATE-DAY-01"
         work = _blank(work, m.start(), m.end())
 
     for rx, weekday in _WD_C:

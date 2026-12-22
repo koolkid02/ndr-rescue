@@ -98,6 +98,15 @@ def decide(
     rto_claim = (
         claim in ("refusal", "never_ordered") and f.confirmation == "unknown" and not view.details_given
     )
+    if (
+        claim == "address_wrong"
+        and not view.details_given
+        and ctx.stage != "rto_done"
+        and ctx.addr_stage in ("none", "done", "confirm_file", "confirm_new")
+    ):  # "my address is wrong", for any NDR reason: the address flow, before anything is booked
+        if ctx.addr_changes >= 1:
+            return Action("handoff_change", why="address_change_limit")
+        return Action("ask_address", why="declined_wrong_address")
     if ctx.stage == "rto_done":
         return Action("handoff", why="after_rto")  # the return is booked: nothing further is automatic
     if ctx.rto_stage == "writing":
@@ -113,7 +122,11 @@ def decide(
         # they named a new day instead: carry on as a reschedule below
     if ctx.pay_stage == "writing":
         return Action("pay_write", why="resume")
-    if ctx.pay_stage in ("offer", "confirm"):
+    if ctx.pay_stage in ("offer", "confirm") and ctx.addr_stage not in (
+        "collect",
+        "confirm_file",
+        "confirm_new",
+    ):
         if claim == "opt_out":
             return Action("soft_stop", why="llm_suspects_opt_out")
         if claim == "abuse":
@@ -189,6 +202,11 @@ def decide(
     if f.time_hint in ("night", "ask"):  # never guessed, never confirmed: say what we can do and ask
         kind: Kind = "night_time" if f.time_hint == "night" else "ask_ampm"
         return Action(kind, new_day or ctx.partial_day, None, f.time_hint)
+
+    if (
+        date_reason in BAD_DATE_REASONS and new_day is None
+    ):  # a day outside the window, whatever else was said
+        return Action("invalid_date", None, new_slot, date_reason)
 
     if ctx.stage == "confirming" and ctx.proposal is not None:
         day = new_day or ctx.proposal.day
