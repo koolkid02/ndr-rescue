@@ -33,6 +33,9 @@ from app.tms.errors import TmsError
 
 log = logging.getLogger("ndr.agent")
 
+# no point saying "we cannot" when the conversation is ending or has already ended
+_NO_CONCESSION_REPLY = frozenset({"opt_out", "handoff", "handoff_change", "soft_stop", "no_reply"})
+
 
 class TurnState(TypedDict, total=False):
     conversation_id: str
@@ -139,7 +142,12 @@ def build_graph(rt: Runtime) -> Any:
         conv = conv_of(state)
         no_claim: dict[str, Any] = {"claim": None}
         f = state["fields"]
-        if rt.classifier is None or state.get("blocked") or f.opt_out != "none":
+        if state.get("blocked") or f.opt_out != "none":
+            return no_claim
+        if f.claim_hint != "none":  # the rules know: a return, "never ordered" or abuse needs no model
+            audit(conv, state, "classify", "rules", {"intent": f.claim_hint})
+            return {"claim": f.claim_hint}
+        if rt.classifier is None:
             return no_claim
         partial = conv.partial_day is not None or conv.partial_slot is not None
         decided = route(
@@ -152,7 +160,6 @@ def build_graph(rt: Runtime) -> Any:
         in_flow = (
             conv.addr_stage in address_actions.ADDRESS_STAGES
             or conv.rto_stage != "none"
-            or conv.pay_stage != "none"
             or conv.stage in ("confirming", "writing")
         )
         if decided.claim != "none" or in_flow or f.confirmation != "unknown":
@@ -267,6 +274,13 @@ def build_graph(rt: Runtime) -> Any:
                 keys += _rto_write(rt, conv)
             case "no_reply":
                 pass
+        f = state["fields"]
+        if f.concession and a.kind not in _NO_CONCESSION_REPLY:
+            if a.kind == "clarify" and conv.stage == "confirming" and conv.proposal is not None:
+                keys = [("confirm", {"date": fmt_date(conv.proposal.day), "slot": conv.proposal.slot})]
+            elif a.kind == "clarify":  # nothing else was asked: the question is the day and slot
+                keys = [("ask_when", {})]
+            keys.insert(0, ("no_concession", {}))  # we never promise it; then the pending question again
         if a.kind in ("propose", "ask_slot", "ask_day", "write") and conv.rto_stage == "confirm":
             conv.rto_stage = "none"  # they chose another day over the return
         if a.kind in ("propose", "ask_slot", "ask_day", "write") and conv.pay_stage in ("offer", "confirm"):

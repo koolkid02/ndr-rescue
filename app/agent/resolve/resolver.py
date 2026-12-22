@@ -14,6 +14,7 @@ import regex
 
 from app.agent.ports import PincodeChecker, PincodeStatus
 from app.agent.resolve.address import AddressParts, extract_address
+from app.agent.resolve.claims import Claim, detect_claim, detect_concession
 from app.agent.resolve.clock import Hint as ClockHint
 from app.agent.resolve.clock import resolve_clock
 from app.agent.resolve.dates import DateResolution, resolve_date
@@ -47,6 +48,10 @@ class SafeFields:
     has_landmark: bool
     has_city: bool
     payment: Payment = "none"
+    concession: bool = (
+        False  # asked for a refund, discount or free delivery: we say we cannot, then ask again
+    )
+    claim_hint: Claim = "none"  # refusal, never_ordered or abuse, from the rules alone
     time_hint: ClockHint = "none"  # mapped (slot came from a clock time), night, ask (am/pm unclear)
 
 
@@ -95,6 +100,7 @@ def resolve(text: str, today: date, pincodes: PincodeChecker | None = None) -> R
     opt, opt_rule = detect_opt_out(text)
     conf, conf_rule = detect_confirmation(text)
     pay, pay_rule = detect_payment(text)
+    claim, claim_rule = detect_claim(text)
     addr = extract_address(text)
 
     pin: PincodeState
@@ -116,6 +122,7 @@ def resolve(text: str, today: date, pincodes: PincodeChecker | None = None) -> R
         ResolveDecision("opt_out", opt_rule, opt),
         ResolveDecision("confirmation", conf_rule, conf),
         ResolveDecision("payment", pay_rule, pay),
+        ResolveDecision("claim", claim_rule, claim),
         ResolveDecision("pincode", "ADDR-PIN-STATUS-01", pin),
         *(ResolveDecision("address", r, "ok") for r in addr.rule_ids),
     ]
@@ -130,6 +137,8 @@ def resolve(text: str, today: date, pincodes: PincodeChecker | None = None) -> R
             has_landmark=addr.parts.landmark is not None,
             has_city=addr.parts.city is not None,
             payment=pay,
+            claim_hint=claim,
+            concession=detect_concession(text),
             time_hint=time_hint,
         ),
         addr.parts,

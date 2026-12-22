@@ -90,6 +90,14 @@ def decide(
         return Action("checking", why="write_unsettled")  # never say "done" until the TMS shows it
 
     view = view or AddressView(False, (), "", False)
+    if claim == "abuse":
+        return Action(
+            "handoff", why="abuse"
+        )  # end politely, a person follows up, no TMS write: in every flow
+    # "cancel", "return it", "never ordered": not a yes/no to whatever we last asked, unless it also says so
+    rto_claim = (
+        claim in ("refusal", "never_ordered") and f.confirmation == "unknown" and not view.details_given
+    )
     if ctx.stage == "rto_done":
         return Action("handoff", why="after_rto")  # the return is booked: nothing further is automatic
     if ctx.rto_stage == "writing":
@@ -110,12 +118,15 @@ def decide(
             return Action("soft_stop", why="llm_suspects_opt_out")
         if claim == "abuse":
             return Action("handoff", why="abuse")
-        pay = None if view.details_given or address_claim(f) else _prepaid_step(ctx, f, date_reason)
+        skip = view.details_given or address_claim(f) or rto_claim
+        pay = None if skip else _prepaid_step(ctx, f, date_reason, claim)
         if pay is not None:
             return pay  # otherwise they named a new day instead: carry on as a reschedule below
     if ctx.addr_stage == "writing":
         return Action("address_settle", why="write_unsettled")
-    if ctx.addr_stage == "confirm_file":  # we showed the address on file and asked if it is right
+    if (
+        ctx.addr_stage == "confirm_file" and not rto_claim
+    ):  # we showed the address on file and asked if it is right
         if view.details_given:
             return _address_progress(ctx, view)  # they corrected it instead of confirming
         if f.confirmation == "yes":
@@ -123,9 +134,9 @@ def decide(
         if f.confirmation == "no":
             return Action("ask_address", why="declined_file_address")
         return _unclear(ctx, "confirm_address")
-    if ctx.addr_stage == "collect":
+    if ctx.addr_stage == "collect" and not rto_claim:
         return _address_progress(ctx, view) if view.details_given else _unclear(ctx, "ask_address")
-    if ctx.addr_stage == "confirm_new":  # we showed what we are about to write and asked
+    if ctx.addr_stage == "confirm_new" and not rto_claim:  # we showed what we are about to write and asked
         if view.details_given:
             return _address_progress(ctx, view)
         if f.confirmation == "yes":
@@ -223,7 +234,7 @@ def _gone(ctx: Context, day: date, slot: str) -> Action | None:
     return Action("slot_passed", day, None, "past_cutoff")
 
 
-def _prepaid_step(ctx: Context, f: SafeFields, date_reason: str) -> Action | None:
+def _prepaid_step(ctx: Context, f: SafeFields, date_reason: str, claim: str | None = None) -> Action | None:
     """We asked "pay online or another slot?" (offer) or "switch to prepaid, yes?" (confirm). None when the
     customer named a day or slot instead."""
     if (
@@ -239,7 +250,7 @@ def _prepaid_step(ctx: Context, f: SafeFields, date_reason: str) -> Action | Non
         if f.confirmation == "no":
             return Action("ask_when", why="declined_prepaid")
         return _unclear(ctx, "propose_prepaid")
-    if f.payment == "prepaid":
+    if f.payment == "prepaid" or claim == "payment":
         return Action("propose_prepaid", why="chose_online")  # a choice is not yet a confirmation
     if f.confirmation == "no":
         return Action("ask_when", why="declined_prepaid")

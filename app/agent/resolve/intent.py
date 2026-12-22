@@ -102,7 +102,7 @@ def detect_opt_out(text: str) -> tuple[OptOut, str]:
 
 
 _YES = frozenset(
-    """yes yeah yep yup correct right ok okay k sure confirm confirmed done fine
+    """y yes yeah yep yup correct right ok okay k sure confirm confirmed done fine
     haan han haa hanji haanji sahi sahee theek thik bilkul pakka
     हाँ हां हाँजी सही ठीक बिल्कुल पक्का
     ஆம் ஆமாம் சரி
@@ -112,7 +112,7 @@ _YES = frozenset(
 # Strong words mean "no" wherever they appear. Weak ones ("nahi") also appear in ordinary
 # sentences ("ghar pe nahi tha"), so they only count when the reply is short or opens with them.
 _NO_STRONG = frozenset("""wrong incorrect galat गलत தவறு சரியில்லை சரியல்ல తప్పు ತಪ್ಪು 👎 ❌""".split())
-_NO_WEAK = frozenset("""no nope nah nahi nahin nai नहीं नही இல்லை இல்ல లేదు కాదు ಇಲ್ಲ ಅಲ್ಲ""".split())
+_NO_WEAK = frozenset("""no nope nah nahi nahin nai नहीं नही இல்லை இல்ல లేదు కాదు ಇಲ್ಲ ಅಲ್ಲ வேண்டாம் వద్దు ಬೇಡ""".split())
 _NEGATORS = frozenset({"not", "isn't", "isnt", "nahi", "nahin", "nai", "नहीं", "नही", "இல்லை", "లేదు", "ಇಲ್ಲ"})
 
 

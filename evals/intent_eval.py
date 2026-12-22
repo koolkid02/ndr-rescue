@@ -44,8 +44,15 @@ def rules_intent(text: str, reason: str) -> tuple[str, object, bool]:
         return "opt_out", guard, address_detected(guard.decisions)
     if address_claim(f):
         return "address", guard, address_detected(guard.decisions)
+    seen = address_detected(guard.decisions)
     r = route(f, reason_code=reason, stage="asking", date_reason=date_reason)
-    return ("reschedule" if r.claim == "reschedule" else "other"), guard, address_detected(guard.decisions)
+    if r.claim == "reschedule":
+        return "reschedule", guard, seen
+    if f.claim_hint != "none":  # a return, "never ordered" or abuse: the rules decide it with no model
+        return GROUP.get(f.claim_hint, f.claim_hint), guard, seen
+    if f.payment != "none":
+        return "payment", guard, seen
+    return "other", guard, seen
 
 
 def main() -> int:

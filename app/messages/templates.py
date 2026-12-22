@@ -249,6 +249,17 @@ T.update(
     }
 )
 
+T.update(
+    {
+        "no_concession": {
+            "en": "Sorry, I can't arrange that here. I can help with your delivery.",
+            "hinglish": "Maaf kijiye, yeh main yahan nahi kar sakta. Main aapki delivery mein madad kar sakta hoon.",
+            "hi": "माफ़ कीजिए, यह मैं यहाँ नहीं कर सकता। मैं आपकी डिलीवरी में मदद कर सकता हूँ।",
+            "ta": "மன்னிக்கவும், இதை இங்கே என்னால் செய்ய முடியாது. உங்கள் டெலிவரிக்கு நான் உதவ முடியும்.",
+        },
+    }
+)
+
 # Shorter wording for a question we are about to ask a second time in a row (see AGAIN_OF).
 T.update(
     {

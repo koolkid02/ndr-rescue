@@ -67,6 +67,8 @@ def test_safe_fields_hold_only_allowed_kinds_of_value() -> None:
         "has_city",
         "payment",
         "time_hint",
+        "claim_hint",
+        "concession",
     }
     assert {f.name for f in dataclasses.fields(SafeFields)} == allowed
     r = resolve(TEXT, MON, FakePincodeChecker({"560038"}))

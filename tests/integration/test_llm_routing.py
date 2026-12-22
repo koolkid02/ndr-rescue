@@ -123,5 +123,7 @@ def test_what_the_model_is_shown_holds_no_personal_data_and_every_call_is_logged
 def test_when_the_model_fails_the_conversation_carries_on_with_the_rules() -> None:
     e = Env(lang="en", classifier=FakeClassifier(ANSWERS, status="timeout"))
     cid = e.start()["conversation_id"]
-    assert "did not understand" in e.say(cid, "I never ordered this")[0]  # fell back: the rules' own answer
+    assert (
+        "did not understand" in e.say(cid, "that thing from last week, you know")[0]
+    )  # fell back: the rules' own answer
     assert "Shall I book" in e.say(cid, "tomorrow evening")[0]
