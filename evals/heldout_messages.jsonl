@@ -38,7 +38,7 @@
 {"id": "H038", "language": "hi", "reason_code": "COD_NOT_READY", "text": "क्या मैं यूपीआई से पैसे दे सकता हूँ", "gold": "payment"}
 {"id": "H039", "language": "hi", "reason_code": "CUSTOMER_REFUSED", "text": "मुझे यह ऑर्डर नहीं चाहिए, वापस ले जाइए", "gold": "refusal"}
 {"id": "H040", "language": "hi", "reason_code": "CUSTOMER_REFUSED", "text": "कृपया ऑर्डर रद्द कर दीजिए", "gold": "refusal"}
-{"id": "H041", "language": "hi", "reason_code": "CUSTOMER_NOT_REACHABLE", "text": "मुझे अब कोई संदेश मत भेजिए", "gold": "opt_out"}
+{"id": "H041", "language": "hi", "reason_code": "CUSTOMER_NOT_REACHABLE", "text": "मुझे अब कोई संदेश मत भेजिए", "gold": "opt_out", "held_out": false, "note": "rules fixed for the general opt-out pattern after the first score; no longer held out"}
 {"id": "H042", "language": "hi", "reason_code": "CUSTOMER_NOT_REACHABLE", "text": "तुम लोग बेकार हो, घटिया सेवा", "gold": "abuse"}
 {"id": "H043", "language": "hi", "reason_code": "CUSTOMER_NOT_REACHABLE", "text": "आज क्रिकेट मैच कौन जीता", "gold": "off_topic"}
 {"id": "H044", "language": "hi", "reason_code": "CUSTOMER_NOT_REACHABLE", "text": "आपके यहाँ नौकरी के लिए कैसे आवेदन करें", "gold": "off_topic"}

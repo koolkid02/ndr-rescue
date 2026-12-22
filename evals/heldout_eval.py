@@ -29,7 +29,11 @@ HELD = Path(__file__).with_name("heldout_messages.jsonl")
 
 def main() -> int:
     clf = build_classifier(Settings.from_env())
-    rows = [json.loads(line) for line in HELD.open(encoding="utf-8")]
+    every = [json.loads(line) for line in HELD.open(encoding="utf-8")]
+    rows = [
+        r for r in every if r.get("held_out", True)
+    ]  # a message the rules were then fixed for is not held out
+    tuned_on = [r["id"] for r in every if not r.get("held_out", True)]
     acc: dict[str, dict[str, Counter[str]]] = {"rules": defaultdict(Counter), "model": defaultdict(Counter)}
     calls: Counter[str] = Counter()
     wrong: list[tuple[str, str, str, str, str]] = []
@@ -76,7 +80,11 @@ def main() -> int:
         out["ALL"] = round(100 * sum(c["ok"] for c in acc[kind].values()) / max(n, 1), 1)
         return out
 
-    report: dict[str, object] = {"messages": len(rows), "accuracy_pct_rules_only": table("rules")}
+    report: dict[str, object] = {
+        "messages": len(rows),
+        "no_longer_held_out": tuned_on,
+        "accuracy_pct_rules_only": table("rules"),
+    }
     if clf is None:
         report["note"] = "no model configured (LLM_PROVIDER is none): rules-only"
     else:

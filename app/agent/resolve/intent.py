@@ -17,13 +17,15 @@ _EXACT_STOP = frozenset({"stop", "stopp", "stopall", "unsubscribe", "optout"})
 
 _GENERIC_STOP = regex.compile(
     r"(?<![\w\-])(?:stop|stopp|unsubscribe|opt[\s\-]?out"
-    r"|(?:band|bandh|बंद)\s+(?:karo|kar\s?do|kardo|kro|kijiye|kijie|करो|कर\s?दो|कीजिए)"
+    r"|(?:band|bandh|बंद)\s+(?:karo|kar\s?do|kardo|kro|kijiye|kijie|kijiyega|kariye|karein|kare|kar\s?dijiye"
+    r"|kar\s?dein|करो|कर\s?दो|कीजिए|कीजिये|कीजिएगा|करें|करिए|कर\s?दीजिए|कर\s?दें)"
     r"|रोको|रोकिए|நிறுத்த\w*|நிறுத்து\w*|ఆపండి|ఆపు\w*|ನಿಲ್ಲಿಸ\w*)(?![\w])",
     regex.I,
 )
-_MAT_PHRASE = regex.compile(
-    r"(?<![\w])(?:mat|na|मत)\s+(?:bhejo|bhejna|bhejiye|karo|karna|भेजो|भेजना|करो|करना)(?![\w])", regex.I
+_MAT_VERB = (  # plain and polite forms of "send" and "do": bhejo, bhejiye, bhejiyega, bhejein, kijiye, karein
+    r"bhej\w*|kar\w*|kij\w*|भेज\w*|कर\w*|कीज\w*"
 )
+_MAT_PHRASE = regex.compile(rf"(?<![\w])(?:mat|na|मत|न)\s+(?:{_MAT_VERB})(?![\w])", regex.I)
 _OBJ_NOUN = regex.compile(
     r"(?<![\w])(?:messages?|msgs?|sms|texts?|texting|whatsapp|calls?|calling|messaging|contact|notifications?"
     r"|संदेश|मैसेज|मेसेज|कॉल|செய்தி|மெசேஜ்|குறுஞ்செய்தி|அழைப்பு|கால்|మెసేజ్|సందేశ\w*|కాల్|ಸಂದೇಶ|ಮೆಸೇಜ್|ಕರೆ)",
@@ -32,10 +34,12 @@ _OBJ_NOUN = regex.compile(
 _OBJ_VERB = regex.compile(r"(?<![\w])(?:bhejna|bhejne|bhejana|bhejo|भेजना|भेजने|भेजो)(?![\w])", regex.I)
 # "Don't message me" in the forms people actually write. English is a complete phrase; the others
 # need a message noun in the same clause so that "don't bother me" (anger) is NOT an opt-out.
+_FILL = r"(?:any|more|further|other|of|your|these|those|such|the|all)"  # words between "no" and the noun
 _NEG_EN = regex.compile(
-    r"(?<![\w])(?:(?:do\s*not|don'?t|dont|never)\s+(?:send|message|msg|text|contact|call|whatsapp|ping|sms)"
-    r"|no\s+more\s+(?:messages?|msgs?|texts?|calls?|sms)"
-    r"|(?:do\s*not|don'?t|dont)\s+want\s+(?:any\s+)?(?:more\s+)?(?:messages?|msgs?|texts?|calls?|sms)"
+    r"(?<![\w])(?:(?:do\s*not|don'?t|dont|never)\s+(?:(?:ever|again|please|kindly)\s+)*"
+    r"(?:send|message|msg|text|contact|call|whatsapp|ping|sms)"
+    rf"|no\s+(?:{_FILL}\s+)+(?:messages?|msgs?|texts?|calls?|sms)"
+    rf"|(?:do\s*not|don'?t|dont)\s+want\s+(?:{_FILL}\s+)*(?:messages?|msgs?|texts?|calls?|sms)"
     r"|remove\s+(?:my\s+number|me\s+from))(?![\w])",
     regex.I,
 )
