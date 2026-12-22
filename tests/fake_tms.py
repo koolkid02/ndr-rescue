@@ -53,6 +53,7 @@ def _err(status: int, code: str, message: str = "") -> Response:
 class FakeTms:
     def __init__(self, *, today: date, clock: FakeClock, api_key: str = "sandbox-key") -> None:
         self.today, self.clock, self._key = today, clock, api_key
+        self._extra_keys: set[str] = set()  # other tenants that see the same data
         self.shipments: dict[str, dict[str, Any]] = {}
         self.ndrs: list[dict[str, Any]] = []
         self.serviceable: set[str] = {"560038", "400021", "400013", "226010", "110016", "641012", "560001"}
@@ -83,6 +84,9 @@ class FakeTms:
             "address": {"line1": "108, Civil Lines", "city": "Mumbai", "pincode": "400013"},
             "items": [{"sku": "S1", "name": "Kurta", "qty": 1}], **extra,
         })  # fmt: skip
+
+    def also_accept(self, key: str) -> None:
+        self._extra_keys.add(key)
 
     def inject(self, route: str, *faults: str | None) -> None:
         self._faults[route].extend(faults)
@@ -131,7 +135,7 @@ class FakeTms:
         self.requests.append(
             Recorded(req.method, route, self.clock.now(), req.headers.get("Idempotency-Key"))
         )
-        if req.headers.get("Authorization") != f"Bearer {self._key}":
+        if req.headers.get("Authorization") not in {f"Bearer {k}" for k in (self._key, *self._extra_keys)}:
             return _err(401, "UNAUTHORIZED", "Missing or invalid API key")
         fault = self._faults[route].popleft() if self._faults[route] else None
         if fault == "timeout":

@@ -160,7 +160,7 @@ def test_the_marker_names_the_order_and_leads_to_the_customer() -> None:
         " JOIN pii_customers c ON c.id = s.customer_id JOIN opt_outs o ON o.phone_hash = c.phone_hash"
         " WHERE k.id = ?", (cid,),
     ).fetchone()  # fmt: skip
-    assert row == ("NDRHOOK0001", AWB, 1)
+    assert row[0].endswith(":NDRHOOK0001") and row[1:] == (AWB, 1)  # the stored id is scoped to the TMS key
 
 
 def test_every_opening_tells_the_customer_the_word_is_stop() -> None:

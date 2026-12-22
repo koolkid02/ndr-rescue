@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import dataclasses
+import hashlib
+import hmac
 import logging
 import secrets
 import threading
@@ -78,24 +81,22 @@ class ConversationService:
 
     # ------------------------------------------------------------------ first message
 
+    def _tenant(self, api_key: str) -> str:
+        """A keyed hash of the TMS key: it scopes cases, local writes and opt-outs to that key without the
+        key itself ever being stored or logged."""
+        return hmac.new(self._pkey.encode(), api_key.encode(), hashlib.sha256).hexdigest()[:16]
+
     def start(self, awb: str, api_key: str) -> tuple[str, list[str]]:
         with self._lock:
             client = self._client_for(api_key)
             ndr = client.get_ndr(awb)  # raises TmsAuthError / TmsUnavailable for the caller to map
             if ndr is None:
                 raise NdrNotFound
+            tenant = self._tenant(api_key)
+            # Everything stored locally (case, writes, keys, phone hash, opt-out) is scoped to this TMS key.
+            ndr = dataclasses.replace(ndr, ndr_id=f"{tenant}:{ndr.ndr_id}")
             conn, now = self._rt.conn, self._rt.clock()
-            case_id, phash, existed = db.create_case(conn, ndr, self._pkey, now)
-            known = self._rt.conversations.get(case_id)
-            if existed and known is not None:  # the same NDR again: same conversation, fresh key
-                known.api_key, known.client = api_key, client
-                known.writer = RescheduleWriter(client, conn, now=self._rt.clock, cutoffs=self._rt.cutoffs)
-                known.optout = OptOutWriter(client, conn)
-                known.addr_writer = AddressWriter(client, conn, now=self._rt.clock)
-                known.rto_writer = RtoWriter(client, conn)
-                known.pay_writer = PaymentWriter(client, conn)
-                return case_id, self._opening(known) if known.stage == "asking" else []
-
+            case_id, phash, _ = db.create_case(conn, ndr, f"{self._pkey}:{tenant}", now)
             lang: Lang | None = ndr.preferred_language if ndr.preferred_language in _KNOWN_LANGS else None  # type: ignore[assignment]
             conv = Conversation(
                 id=case_id, case_id=case_id, ndr_id=ndr.ndr_id, awb=ndr.awb, brand=ndr.brand,
@@ -113,12 +114,15 @@ class ConversationService:
                 conv.needs = frozenset(DEFAULT_NEEDS)
             if ndr.reason_code == "COD_NOT_READY":
                 conv.pay_stage = "offer"  # the opening asks: pay online, or another slot?
-            self._rt.conversations[case_id] = conv
             if db.opted_out(conn, phash) or self._shipment_opted_out(client, ndr.awb):
                 db.add_opt_out(conn, phash, case_id, now)
                 conv.stage = "opted_out"
+                self._rt.conversations[case_id] = conv
                 db.set_case(conn, case_id, "closed", outcome="opt_out")
                 return case_id, []  # checked before every send: never message an opted-out customer
+            # Starting an AWB again (the same key) begins a fresh conversation and always opens: whatever
+            # happened before, the writers still count what was already written for this case.
+            self._rt.conversations[case_id] = conv
             return case_id, self._opening(conv)
 
     @staticmethod
