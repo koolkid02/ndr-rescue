@@ -271,3 +271,24 @@ The pin cuts bad pincodes and typing, so the loop guard rarely fires; it does no
 - **Held-out set** (`evals/heldout_messages.jsonl`, 60 messages, 15 per language, `evals/heldout_eval.py`):
   written after the rules were frozen and not used to tune anything. Rule fixes follow causes, never phrases
   copied from this set. First score, rules only: 81.7% (sample set: 93.5%).
+
+## D21. Reply policy: FREE, MIXED, FIXED (2026-12-22)
+- **One call, intent and text.** The Gemini call that classifies a message also returns `chat` (greeting, "who are
+  you", scam doubt, complaint, anger, off-topic or general question) and `text`. It only happens where the rules
+  found nothing, the text is cleared and no address or possible name is involved, so messages the rules
+  understand skip Gemini, and an ADDRESS_ISSUE case or an address message never gets model text.
+- **FREE** (`chat` true, on a question key such as clarify, ask day or slot, offer prepaid or options): the model's
+  text is the whole reply and must end with a question that steers back. **MIXED** (an unclear message, asking for a
+  day, slot or time detail): the model's one line, then the fixed question. **FIXED**: confirmations, done, return,
+  payment writes, STOP, refund and discount replies, every address key, handoff, repeated questions, Telugu and
+  Kannada.
+- **The text is never trusted.** `app/agent/reply_policy.reject_reason` throws it away for: braces or tags, a link,
+  money, any digit, a date or day word, a promise word (refund, discount, free, cashback, guarantee...), a
+  "booked/done/confirmed" claim, a request for an address, phone, UPI or OTP, the wrong language or script, more
+  than 40 words, a FREE text that does not end in a question, or a MIXED line that asks one or runs past one
+  sentence. Then the fixed reply is sent and the audit row records only the code. Tamil "நாளை" also means "a day"
+  (accusative), so a Tamil text with it is rejected: safe, and the fixed reply is sent.
+- **After two FREE replies in a row the fixed question is used.** A FREE reply is an answered chat: it does not
+  count as "did not understand" and does not turn the next fixed question into its shorter wording.
+- Approved facts the model gets: brand and item name, the language, the last question asked. No amount.
+- Cost: the call now returns text, so output tokens rise (max 200); compare cost and latency in the eval.

@@ -95,7 +95,7 @@ class Run:
         while True:
             try:
                 if self._call(f"{self.base}/health").get("status") == "ok":
-                    return float(clock() - start)  # type: ignore[no-any-return]
+                    return float(clock() - start)
             except Failure:
                 pass
             if clock() - start >= limit:

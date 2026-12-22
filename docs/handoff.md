@@ -113,6 +113,10 @@ The model request now carries code-written history tags and a case summary inste
 address, return, prepaid and STOP through the live hooks and checks the TMS after each (the user runs it).
 Eval rerun with the model is still to be done by the user (`!`, needs the key).
 
+## Reply policy (D21)
+`app/agent/reply_policy.py`, the policy applied in the graph's reply node, `evals/sample_chats.py` (20 chats, `--model
+stub|gemini`), `evals/heldout_eval.py`. The user runs the eval and the Gemini chats (needs the key).
+
 ## Next session, in order
 1. Push `main` (user has not asked yet) and decide whether to rewrite the two early commits that carry the
    co-author trailer (needs a force-push; ask first).

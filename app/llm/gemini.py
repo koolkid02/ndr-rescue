@@ -34,7 +34,16 @@ SYSTEM = (
     "wants to pay online), refusal (does not want the order, wants to return or cancel it), never_ordered "
     "(says they never ordered it, or it is not theirs), abuse (insults or swearing), off_topic (unrelated "
     "to the delivery), confirm_yes, confirm_no, other. Anger without a request to stop is abuse, not "
-    "opt_out. 'Stop wasting my time' is abuse. Answer with JSON only."
+    "opt_out. 'Stop wasting my time' is abuse. "
+    "Also write `text`, a short reply to the customer in their own language and script (English, Hinglish "
+    "in Latin letters, Hindi in Devanagari or Tamil in Tamil script), at most 30 words, warm and plain, no "
+    "emoji. Set `chat` to true when the message is a greeting, 'who are you', a doubt that this is a scam, a "
+    "complaint, anger, something off-topic or a general question: then `text` answers it briefly and ends "
+    "with ONE question that steers back to the question we last asked (see <case>). Otherwise `chat` is "
+    "false and `text` is one warm line with no question. In `text` never mention a date, day, time, amount, "
+    "link, address, phone number or name; never say anything is booked, done, confirmed or arranged; never "
+    "promise or hint at a refund, discount or free delivery. You may say you are the delivery assistant for "
+    "the brand in <case>. Answer with JSON only."
 )
 
 
@@ -94,7 +103,9 @@ class GeminiClassifier:
         lines = [f"Context: language={req.language}; stage={req.stage}; order reason={req.reason_code}."]
         if c is not None:
             lines.append(
-                f"<case>last question asked: {c.last_question}; day so far: {c.day or 'none'}; "
+                f"<case>brand: {c.brand or 'unknown'}; item: {c.item or 'unknown'}; "
+                f"reply language: {req.language}; "
+                f"last question asked: {c.last_question}; day so far: {c.day or 'none'}; "
                 f"slot so far: {c.slot or 'none'}; booked: {c.booked}</case>"
             )
             if c.history:
@@ -103,15 +114,17 @@ class GeminiClassifier:
         prompt = "\n".join(lines) + f"\n<message>{text}</message>"
         config: dict[str, Any] = {
             "temperature": 0,
-            "maxOutputTokens": 40,
+            "maxOutputTokens": 200,
             "responseMimeType": "application/json",
             "responseSchema": {
                 "type": "OBJECT",
                 "properties": {
                     "intent": {"type": "STRING", "enum": list(INTENTS)},
                     "confidence": {"type": "NUMBER"},
+                    "chat": {"type": "BOOLEAN"},
+                    "text": {"type": "STRING"},
                 },
-                "required": ["intent", "confidence"],
+                "required": ["intent", "confidence", "chat", "text"],
             },
         }
         if self._level is not None:  # Gemini 3.x: a level, not a budget
@@ -131,7 +144,7 @@ class GeminiClassifier:
 
         def done(
             status: str, intent: str | None = None, conf: float = 0.0, tin: int = 0, tout: int = 0,
-            http: int = 0, detail: str = "", retry: float = 0.0,
+            http: int = 0, detail: str = "", retry: float = 0.0, text: str | None = None, chat: bool = False,
         ) -> IntentResult:  # fmt: skip
             usd = (tin * self._pin + tout * self._pout) / 1_000_000
             ms = int((self._clock() - start) * 1000)
@@ -148,6 +161,8 @@ class GeminiClassifier:
                 http,
                 detail,
                 retry,
+                text=text,
+                chat=chat,
             )
 
         body = self._body(req)
@@ -177,8 +192,9 @@ class GeminiClassifier:
             tin, tout = int(usage.get("promptTokenCount", 0)), int(usage.get("candidatesTokenCount", 0))
             out = json.loads(data["candidates"][0]["content"]["parts"][0]["text"])
             intent, conf = str(out["intent"]), float(out["confidence"])
+            text, chat = str(out.get("text") or "") or None, bool(out.get("chat", False))
         except (KeyError, IndexError, TypeError, ValueError):
             return done("invalid", http=200, detail="unparseable_answer")
         if intent not in INTENTS or not 0.0 <= conf <= 1.0:
             return done("invalid", tin=tin, tout=tout, http=200, detail="answer_out_of_range")
-        return done("ok", intent, conf, tin, tout, http=200)
+        return done("ok", intent, conf, tin, tout, http=200, text=text, chat=chat)

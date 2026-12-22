@@ -19,6 +19,7 @@ from app.agent import address_actions
 from app.agent.address_flow import AddressView
 from app.agent.conversation import Conversation
 from app.agent.decide import REPEATS, Action, Booked, decide
+from app.agent.reply_policy import QUESTION_FOR, Policy, choose, reject_reason
 from app.agent.resolve.dates import today_ist
 from app.agent.resolve.resolver import SafeFields, resolve
 from app.agent.routing import address_claim, route
@@ -58,6 +59,8 @@ class TurnState(TypedDict, total=False):
     address_seen: bool
     uncertain: bool
     claim: str | None
+    model_text: str | None
+    model_chat: bool
     date_reason: str
     action: Action
     reply_keys: list[tuple[str, dict[str, str]]]
@@ -205,6 +208,8 @@ def build_graph(rt: Runtime) -> Any:
                     language=conv.language,
                     turns=conv.turns,
                     today=rt.today(),
+                    brand=conv.brand,
+                    item=conv.item,
                 ),
             )
         )
@@ -215,7 +220,11 @@ def build_graph(rt: Runtime) -> Any:
             claim = "opt_out_unsure"  # not sure enough to stop anyone: pause and flag the desk
         elif claim is None and res.low_intent == "opt_out":
             claim = "opt_out_unsure"  # named below the floor: still worth a person's look
-        return {"claim": claim}
+        return {
+            "claim": claim,
+            "model_text": res.text if res.status == "ok" else None,
+            "model_chat": res.chat,
+        }
 
     # ------------------------------------------------------------------ decide
     def decide_node(state: TurnState) -> dict[str, Any]:
@@ -335,18 +344,34 @@ def build_graph(rt: Runtime) -> Any:
         texts: list[str] = []
         for key, extra in state.get("reply_keys", []):
             asked = key
-            sig = (AGAIN_OF.get(key, key), tuple(sorted(extra.items())))
-            conv.repeats = conv.repeats + 1 if key in ASKS and sig == conv.last_sig else 0
-            if conv.repeats >= 2:  # the same question a third time: a person takes over instead
-                handoff(rt, conv, "repeated_question")
-                key, extra, asked, sig = "handoff", {}, "handoff", ("handoff", ())
-            conv.last_sig = sig
-            if (
-                key != "handoff" and state["action"].why == "no_usable_details"
-            ):  # asking again: nothing usable
-                key = again_key(key, conv.last_key)  # the same question as last time: shorter wording
-            conv.last_key, conv.reworded = asked, key != asked
-            template, shown = compose(rt, conv, key, extra)
+            picked: tuple[str, str, Policy] | None = None
+            if len(state.get("reply_keys", [])) == 1 and state.get("model_text"):
+                picked = _with_model_text(rt, conv, state, key, extra, compose(rt, conv, key, extra))
+            if picked is not None and picked[2] is Policy.FREE:
+                # the model answered and steered back: the question is not "asked" in its fixed form, so it
+                # neither counts as a repeat nor makes the next fixed question the shorter wording
+                conv.repeats, conv.last_sig, conv.last_key, conv.reworded = 0, None, None, False
+                template, shown, used = picked
+            else:
+                sig = (AGAIN_OF.get(key, key), tuple(sorted(extra.items())))
+                conv.repeats = conv.repeats + 1 if key in ASKS and sig == conv.last_sig else 0
+                if conv.repeats >= 2:  # the same question a third time: a person takes over instead
+                    handoff(rt, conv, "repeated_question")
+                    key, extra, asked, sig = "handoff", {}, "handoff", ("handoff", ())
+                conv.last_sig = sig
+                if (
+                    key != "handoff" and state["action"].why == "no_usable_details"
+                ):  # asking again: nothing usable
+                    key = again_key(key, conv.last_key)  # the same question as last time: shorter wording
+                conv.last_key, conv.reworded = asked, key != asked
+                if picked is not None and key == asked and picked[2] is Policy.MIXED:
+                    template, shown, used = picked  # a warm line, then the fixed question
+                else:
+                    template, shown = compose(rt, conv, key, extra)
+                    used = Policy.FIXED
+            conv.free_streak = conv.free_streak + 1 if used is Policy.FREE else 0
+            if used is Policy.FREE and state["action"].why == "no_usable_details":
+                conv.unclear = max(0, conv.unclear - 1)  # an answered chat is not a miss
             db.add_agent_message(rt.conn, conv.case_id, template, conv.language, rt.clock(), rendered=shown)
             texts.append(shown)
         if conv.language:
@@ -369,6 +394,33 @@ def build_graph(rt: Runtime) -> Any:
 
 
 # ---------------------------------------------------------------------- helpers
+
+
+def _with_model_text(
+    rt: Runtime, conv: Conversation, state: TurnState, key: str, extra: dict[str, str], fixed: tuple[str, str]
+) -> tuple[str, str, Policy]:
+    """The model's text in the shape the policy allows, or the fixed reply we already have."""
+    text = state.get("model_text")
+    address_case = (
+        conv.reason_code == "ADDRESS_ISSUE" or bool(state.get("address_seen")) or conv.addr_stage != "none"
+    )
+    policy = choose(
+        key, has_text=bool(text), chat=state.get("model_chat", False), language=conv.language,
+        address_case=address_case, free_streak=conv.free_streak, repeated=False,
+    )  # fmt: skip
+    why = reject_reason(text, conv.language, policy) if policy is not Policy.FIXED else None
+    log.info("reply policy: %s%s", policy.value, f" rejected: {why}" if why else "")  # codes only, never text
+    db.audit(
+        rt.conn, conv.case_id, state["trace_id"], "reply", "policy",
+        {"policy": policy.value, "rejected": why, "key": key}, rt.clock(),
+    )  # fmt: skip
+    if policy is Policy.FIXED or why or not text:
+        return fixed[0], fixed[1], Policy.FIXED
+    line = text.strip()
+    if policy is Policy.FREE:
+        return line, line, Policy.FREE
+    q_template, q_shown = compose(rt, conv, QUESTION_FOR[key], extra)
+    return f"{line} {q_template}", f"{line} {q_shown}", Policy.MIXED
 
 
 def yes_no_pending(conv: Conversation) -> bool:

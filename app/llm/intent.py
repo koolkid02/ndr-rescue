@@ -51,6 +51,8 @@ class IntentResult:
         ""  # the provider's error type (e.g. RESOURCE_EXHAUSTED) or the exception class: never message text
     )
     retry_after: float = 0.0  # seconds the provider asked us to wait, if it said so
+    text: str | None = None  # the model's reply text: untrusted until app.agent.reply_policy clears it
+    chat: bool = False  # the message needs a conversational answer (greeting, doubt, complaint, question)
     low_intent: str | None = None  # the intent the model named below the confidence floor (never acted on)
 
 

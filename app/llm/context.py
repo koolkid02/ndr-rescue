@@ -56,6 +56,8 @@ class CaseSummary:
     booked: str  # "2026-12-22 evening" or "no"
     language: str
     history: tuple[str, ...]  # code-written tags, oldest first, at most MAX_TAGS
+    brand: str = ""  # approved facts: the brand and the item name, nothing else about the order
+    item: str = ""
 
 
 def when_word(day: date | None, slot: str, today: date) -> str:
@@ -86,6 +88,7 @@ def tags_for(turns: list[tuple[str, str, str]], today: date) -> tuple[str, ...]:
 def case_for_model(
     *, reason_code: str, stage: str, last_key: str | None, partial_day: date | None, partial_slot: str | None,
     booked: tuple[date, str] | None, language: str | None, turns: list[tuple[str, str, str]], today: date,
+    brand: str = "", item: str = "",
 ) -> CaseSummary | None:  # fmt: skip
     if reason_code == "ADDRESS_ISSUE":
         return None  # no history and no summary: the model sees nothing of an address case
@@ -97,4 +100,6 @@ def case_for_model(
         booked=f"{booked[0].isoformat()} {booked[1]}" if booked else "no",
         language=language or "unknown",
         history=tags_for(turns, today),
+        brand=brand,
+        item=item,
     )

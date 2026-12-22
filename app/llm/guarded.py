@@ -55,5 +55,7 @@ class GuardedClassifier:
                 return replace(res, intent=None)
             self._fails = 0
         if res.intent is not None and res.confidence < self._floor:
-            return replace(res, intent=None, status="low_confidence", low_intent=res.intent)
+            return replace(
+                res, intent=None, status="low_confidence", low_intent=res.intent, text=None, chat=False
+            )
         return res

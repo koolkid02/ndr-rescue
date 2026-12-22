@@ -41,3 +41,21 @@ class FakeClassifier:
         if self.status != "ok":
             return IntentResult(None, status=self.status, model="fake")  # type: ignore[arg-type]
         return IntentResult(intent, self.confidence, "ok", 12, 80, 5, 0.0, "fake")
+
+
+class ScriptedModel:
+    """Answers with a fixed intent, chat flag and reply text, and records every request it is shown."""
+
+    def __init__(
+        self, text: str | None, *, intent: str = "other", chat: bool = False, status: str = "ok"
+    ) -> None:
+        self.text, self.intent, self.chat, self.status = text, intent, chat, status
+        self.seen: list[object] = []
+
+    def classify(self, req):  # type: ignore[no-untyped-def]
+        from app.llm.intent import IntentResult
+
+        self.seen.append(req)
+        if self.status != "ok":
+            return IntentResult(None, status=self.status, model="fake")  # type: ignore[arg-type]
+        return IntentResult(self.intent, 0.9, "ok", 12, 80, 30, 0.0, "fake", text=self.text, chat=self.chat)
