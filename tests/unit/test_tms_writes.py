@@ -112,7 +112,7 @@ def test_a_tms_that_stays_down_gives_unknown_never_done(world: World) -> None:
     assert [r.status for r in rows(world)] == ["sent"]  # kept: it may or may not have landed
     assert world.fake.applied(AWB) == 0
     # the TMS is back; a restarted process settles it with the same key
-    assert world.restart().recover() == [Outcome("succeeded", "ok")]
+    assert world.restart().recover(CASE) == [Outcome("succeeded", "ok")]
     assert world.fake.applied(AWB) == 1 and len({r.idem_key for r in world.fake.posts()}) == 1
 
 
@@ -126,7 +126,7 @@ def test_crash_after_the_row_is_saved_but_before_it_is_marked_sent(
     with pytest.raises(Crash):
         world.book(TUE)
     assert [r.status for r in rows(world)] == ["pending"] and world.fake.posts() == []
-    assert world.restart().recover() == [Outcome("succeeded", "ok")]
+    assert world.restart().recover(CASE) == [Outcome("succeeded", "ok")]
     assert world.fake.applied(AWB) == 1 and len(world.fake.posts()) == 1
 
 
@@ -140,7 +140,7 @@ def test_crash_after_marked_sent_but_before_the_request_leaves(
     with pytest.raises(Crash):
         world.book(TUE)
     assert [r.status for r in rows(world)] == ["sent"] and world.fake.posts() == []
-    assert world.restart().recover() == [Outcome("succeeded", "ok")]
+    assert world.restart().recover(CASE) == [Outcome("succeeded", "ok")]
     assert world.fake.applied(AWB) == 1 and len(world.fake.posts()) == 1
 
 
@@ -153,7 +153,7 @@ def test_crash_after_the_tms_applied_it_does_not_send_again(world: World) -> Non
         world.book(TUE)
     world.fake.after_apply = None
     assert [r.status for r in rows(world)] == ["sent"] and world.fake.applied(AWB) == 1
-    assert world.restart().recover() == [Outcome("succeeded", "reconciled")]
+    assert world.restart().recover(CASE) == [Outcome("succeeded", "reconciled")]
     assert len(world.fake.posts()) == 1 and world.fake.applied(AWB) == 1  # no second send
 
 
@@ -164,13 +164,13 @@ def test_crash_after_verifying_but_before_saving_the_result(
     with pytest.raises(Crash):
         world.book(TUE)
     assert [r.status for r in rows(world)] == ["sent"]
-    assert world.restart().recover() == [Outcome("succeeded", "reconciled")]
+    assert world.restart().recover(CASE) == [Outcome("succeeded", "reconciled")]
     assert len(world.fake.posts()) == 1 and world.fake.applied(AWB) == 1
 
 
 def test_recover_is_a_no_op_when_nothing_is_pending(world: World) -> None:
     world.book(TUE)
-    assert world.restart().recover() == []
+    assert world.restart().recover(CASE) == []
 
 
 def test_another_booking_is_not_stacked_on_one_that_may_have_landed(
@@ -271,7 +271,7 @@ def test_if_the_shipment_cannot_be_read_back_it_is_not_called_done(world: World)
     world.fake.inject("shipment", *["timeout"] * 5)  # the write works, the read-back does not
     out = world.book(TUE)
     assert out == Outcome("unknown", "cannot_verify") and world.fake.applied(AWB) == 1
-    assert world.restart().recover() == [Outcome("succeeded", "reconciled")]
+    assert world.restart().recover(CASE) == [Outcome("succeeded", "reconciled")]
     assert len(world.fake.posts()) == 1
 
 
@@ -364,7 +364,7 @@ def test_opt_out_with_the_tms_down_stays_unsettled_then_recovers(world: World) -
     assert _opt_out(world).status == "unknown"
     assert [r.status for r in repo.for_case(world.conn, CASE, "opt_out")] == ["sent"]
     world.restart()
-    assert OptOutWriter(world.client, world.conn).recover() == [Outcome("succeeded", "ok")]
+    assert OptOutWriter(world.client, world.conn).recover(CASE) == [Outcome("succeeded", "ok")]
     assert world.fake.opt_outs(AWB) == 1
 
 

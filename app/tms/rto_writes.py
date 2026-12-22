@@ -37,8 +37,8 @@ class RtoWriter:
             return Outcome("failed", row.last_error_code or "FAILED", True)
         return self._run(row)
 
-    def recover(self) -> list[Outcome]:
-        return [self._run(r) for r in repo.unsettled(self._conn) if r.action == ACTION]
+    def recover(self, case_id: str) -> list[Outcome]:
+        return [self._run(r) for r in repo.unsettled(self._conn, case_id) if r.action == ACTION]
 
     def _shows_rto(self, awb: str) -> bool | None:
         try:

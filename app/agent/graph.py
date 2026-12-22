@@ -397,6 +397,11 @@ def _pay_write(rt: Runtime, conv: Conversation, state: TurnState) -> list[tuple[
         return [("handoff_change" if out.status == "handoff" else "handoff", {})]
     if out.status != "succeeded":
         return [("checking", {})]  # unknown: stays "writing" and is settled on the next message
+    return _pay_done(rt, conv)
+
+
+def _pay_done(rt: Runtime, conv: Conversation) -> list[tuple[str, dict[str, str]]]:
+    """The switch is confirmed (now, or by the background pass): carry on from what the shipment shows."""
     conv.pay_stage, conv.prepaid_done, conv.proposal = "none", True, None
     try:
         nxt = conv.client.get_shipment(conv.awb).next_attempt
@@ -412,9 +417,47 @@ def _pay_write(rt: Runtime, conv: Conversation, state: TurnState) -> list[tuple[
 
 
 def _settle(rt: Runtime, conv: Conversation) -> None:
-    """Re-check a write that was left unsure. Only a verified booking changes what we say."""
-    if any(o.status == "succeeded" for o in conv.writer.recover()) and conv.pending is not None:
+    """Re-check THIS case's booking that was left unsure. Only a verified booking changes what we say."""
+    if any(o.status == "succeeded" for o in conv.writer.recover(conv.case_id)) and conv.pending is not None:
         _booked(rt, conv)
+
+
+def settle(rt: Runtime, conv: Conversation) -> None:
+    """The background pass for one conversation: settle each write this case left unsure, with this
+    case's own client, and bring the conversation in line with what the TMS shows. Sends nothing: the
+    customer's next message gets the answer from the updated state."""
+    cid = conv.case_id
+    conv.optout.recover(cid)
+    booking = conv.writer.recover(cid)
+    if conv.stage == "writing" and conv.pending is not None:
+        if any(o.status == "succeeded" for o in booking):
+            _booked(rt, conv)
+        elif any(o.status in ("failed", "handoff") for o in booking):
+            handoff(rt, conv, "tms_write_failed")
+    addr = conv.addr_writer.recover(cid)
+    if conv.addr_stage == "writing":
+        if any(o.status == "succeeded" for o in addr):
+            conv.addr_changes += 1
+            conv.address_ok, conv.addr_stage = True, "done"
+            db.set_case(rt.conn, cid, "replied")
+        elif any(o.status in ("failed", "handoff") for o in addr):
+            conv.addr_stage = "none"
+            handoff(rt, conv, "tms_write_failed")
+    rto = conv.rto_writer.recover(cid)
+    if conv.rto_stage == "writing":
+        if any(o.status == "succeeded" for o in rto):
+            conv.rto_stage, conv.stage, conv.proposal = "none", "rto_done", None
+            db.set_case(rt.conn, cid, "resolved", outcome="rto", resolved_at=rt.clock())
+        elif any(o.status in ("failed", "handoff") for o in rto):
+            conv.rto_stage = "none"
+            handoff(rt, conv, "tms_write_failed")
+    pay = conv.pay_writer.recover(cid)
+    if conv.pay_stage == "writing":
+        if any(o.status == "succeeded" for o in pay):
+            _pay_done(rt, conv)
+        elif any(o.status in ("failed", "handoff") for o in pay):
+            conv.pay_stage = "none"
+            handoff(rt, conv, "tms_write_failed")
 
 
 def _write(

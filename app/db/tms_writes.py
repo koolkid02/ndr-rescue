@@ -66,9 +66,13 @@ def for_case(conn: sqlite3.Connection, case_id: str, action: str) -> list[WriteR
     return [_row(r) for r in rows]
 
 
-def unsettled(conn: sqlite3.Connection) -> list[WriteRow]:
+def unsettled(conn: sqlite3.Connection, case_id: str) -> list[WriteRow]:
+    """Writes of ONE case that were saved but never confirmed. Never another case's: each case settles
+    with its own client and its own TMS key."""
     rows = conn.execute(
-        f"SELECT {_COLS} FROM tms_writes WHERE status IN ('pending', 'sent') ORDER BY created_at"
+        f"SELECT {_COLS} FROM tms_writes WHERE case_id = ? AND status IN ('pending', 'sent')"
+        " ORDER BY created_at",
+        (case_id,),
     )
     return [_row(r) for r in rows]
 

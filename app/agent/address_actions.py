@@ -161,7 +161,7 @@ def run(
 
 def _write(rt: Any, conv: Conversation, a: Action, trace: str, handoff: Any) -> list[Key]:
     if a.kind == "address_settle":
-        outs = conv.addr_writer.recover()
+        outs = conv.addr_writer.recover(conv.case_id)
         out = next((o for o in outs if o.status == "succeeded"), outs[0] if outs else None)
         if out is None:
             conv.addr_stage = "confirm_new"

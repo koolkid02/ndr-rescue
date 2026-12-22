@@ -13,7 +13,7 @@ from typing import Any
 
 from app.agent.address_flow import DEFAULT_NEEDS, needs_from_remark
 from app.agent.conversation import Conversation
-from app.agent.graph import Runtime, TurnState, build_graph, compose, handoff, perform_opt_out
+from app.agent.graph import Runtime, TurnState, build_graph, compose, handoff, perform_opt_out, settle
 from app.agent.resolve.intent import detect_opt_out
 from app.config import Settings
 from app.db import conversations as db
@@ -172,12 +172,8 @@ class ConversationService:
     def recover(self) -> None:
         """After a restart: settle writes that were saved but never confirmed."""
         with self._lock:
-            for conv in self._rt.conversations.values():
-                conv.writer.recover()
-                conv.optout.recover()
-                conv.addr_writer.recover()
-                conv.rto_writer.recover()
-                conv.pay_writer.recover()
+            for conv in list(self._rt.conversations.values()):
+                settle(self._rt, conv)  # this case's writes only, with this case's own TMS client
 
     # ------------------------------------------------------------------ desk actions (the console)
 

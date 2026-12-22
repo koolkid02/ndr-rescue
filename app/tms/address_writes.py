@@ -67,8 +67,8 @@ class AddressWriter:
         payload = {"awb": awb, "address_id": address_id, "change_no": change_no}
         return self._run(repo.insert_pending(self._conn, case_id, ACTION, key, payload))
 
-    def recover(self) -> list[Outcome]:
-        return [self._run(r) for r in repo.unsettled(self._conn) if r.action == ACTION]
+    def recover(self, case_id: str) -> list[Outcome]:
+        return [self._run(r) for r in repo.unsettled(self._conn, case_id) if r.action == ACTION]
 
     # ------------------------------------------------------------------ internals
 

@@ -64,7 +64,9 @@ def test_when_the_tms_cannot_check_the_pincode_nothing_is_sent_and_nothing_is_gu
     out = writer(world).update(CASE, NDR, AWB, aid)
     assert out == Outcome("unknown", "pincode_unverified")
     assert world.fake.posts("address") == [] and [r.status for r in rows(world)] == ["pending"]
-    assert writer(world).recover() == [Outcome("succeeded", "ok")]  # and it completes once the TMS answers
+    assert writer(world).recover(CASE) == [
+        Outcome("succeeded", "ok")
+    ]  # and it completes once the TMS answers
 
 
 def test_an_acknowledged_write_that_the_shipment_does_not_show_is_not_claimed(world: World) -> None:
@@ -101,7 +103,7 @@ def test_a_crash_after_the_tms_applied_it_does_not_write_again(world: World) -> 
         writer(world).update(CASE, NDR, AWB, aid)
     world.fake.after_apply = None
     assert [r.status for r in rows(world)] == ["sent"]
-    assert writer(world).recover() == [Outcome("succeeded", "reconciled")]
+    assert writer(world).recover(CASE) == [Outcome("succeeded", "reconciled")]
     assert len(world.fake.posts("address")) == 1 and world.fake.address_updates(AWB) == 1
 
 

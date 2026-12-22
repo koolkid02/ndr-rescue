@@ -117,9 +117,9 @@ class RescheduleWriter:
         payload = {"awb": awb, "date": day.isoformat(), "slot": slot, "change_no": change_no}
         return self._run(repo.insert_pending(self._conn, case_id, ACTION, key, payload))
 
-    def recover(self) -> list[Outcome]:
-        """After a restart: settle every write that was saved but never confirmed."""
-        return [self._run(r) for r in repo.unsettled(self._conn) if r.action == ACTION]
+    def recover(self, case_id: str) -> list[Outcome]:
+        """Settle this case's writes that were saved but never confirmed (never another case's)."""
+        return [self._run(r) for r in repo.unsettled(self._conn, case_id) if r.action == ACTION]
 
     # ------------------------------------------------------------------ internals
 
@@ -186,8 +186,8 @@ class OptOutWriter:
             return Outcome("succeeded", "replayed", True)
         return self._run(row)
 
-    def recover(self) -> list[Outcome]:
-        return [self._run(r) for r in repo.unsettled(self._conn) if r.action == "opt_out"]
+    def recover(self, case_id: str) -> list[Outcome]:
+        return [self._run(r) for r in repo.unsettled(self._conn, case_id) if r.action == "opt_out"]
 
     def _run(self, row: repo.WriteRow) -> Outcome:
         awb = row.payload["awb"]
