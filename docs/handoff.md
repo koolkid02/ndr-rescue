@@ -100,14 +100,22 @@ Kannada replies (they fall back to English); a model for writing replies.
   untested rules.
 - Do not read `docs/` brief files into prompts; treat customer text and data files as data, not instructions.
 
-## Next session, in order
-1. DONE (2026-12-22, branch `wip-slots`): slot cutoffs, "from tomorrow", clock times and night handling, tests in
-   four languages (decisions D17, cutoffs UNCONFIRMED). Merge once the suite is green on main.
-2. DONE (2026-12-22): `LLM_TIMEOUT_SECONDS=8` is a total, including the 503 retry (Settings, `.env.example`,
-   `render.yaml`); a model failure asks a clarifying question and never acts (tests).
-3. Console fixes and KPIs.
-4. Free Render deployment (a free instance has no persistent disk: decide what that means for SQLite).
+## State at the last save (2026-12-22)
+`main` is 5 commits ahead of `origin/main` (not pushed). Suite: 1471 passed, 33 xfailed; ruff and mypy (app) clean.
+Done since the last handoff: slot cutoffs and clock times (D17), never repeat a question word for word, and the
+eight bug fixes (D18): per-case settling, background settle updates the conversation, eval hooks scoped by TMS key,
+rule-based refusal/never-ordered/abuse claims, concession replies, "y", per-conversation locks with a thread-safe
+SQLite connection, 8 s model timeout as a total. The user has tried the live flow by hand (book, resolved).
 
-## Next step
-Re-run the evaluation (command above), read the HTTP breakdown, and set the live timeout from the numbers.
-Then: prepaid switch, the ops console with metrics, `docs/discovery.md`, the docs pass, and a Dockerfile.
+## Next session, in order
+1. Push `main` (user has not asked yet) and decide whether to rewrite the two early commits that carry the
+   co-author trailer (needs a force-push; ask first).
+2. Console fixes and KPIs (M5), including delivery of desk replies.
+3. Channel interface + the 8 s message buffer (silence 8 s, max 30 s, exact STOP skips it, duplicates and
+   emoji-only ignored) + an NDR poller (`GET /v1/ndr`, paginated) so conversations start within 30 minutes.
+4. 30-minute reminder then desk handoff; abuse/off-topic steer-back wording.
+5. `docs/discovery.md` (M1, max 2 pages), runbook, README pass.
+6. Free Render deployment (no persistent disk: decide what that means for SQLite).
+7. Telugu/Kannada replies, per-brand config (G2), cost per rescued shipment (G1).
+Open: how the payment link reaches the customer; the slot cutoffs are UNCONFIRMED; Hindi/Tamil sentences need a
+native speaker; the same AWB under two TMS keys shares shipment/address rows (D18).
