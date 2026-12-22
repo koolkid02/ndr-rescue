@@ -59,7 +59,9 @@ class Conversation:
     prepaid_done: bool = False
     awaiting_city: bool = False  # we just asked for the city: a short plain reply is that city
 
-    def context(self, today: date) -> Context:
+    def context(
+        self, today: date, slots_left: tuple[str, ...] = ("morning", "afternoon", "evening")
+    ) -> Context:
         return Context(
             reason_code=self.reason_code,
             stage=self.stage,  # type: ignore[arg-type]
@@ -77,4 +79,5 @@ class Conversation:
             rto_stage=self.rto_stage,
             pay_stage=self.pay_stage,
             prepaid_done=self.prepaid_done,
+            slots_left=slots_left,
         )

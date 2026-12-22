@@ -193,3 +193,20 @@ The pin cuts bad pincodes and typing, so the loop guard rarely fires; it does no
   is accepted even when the read-back fails, and a failed read only means we ask for the day. We verify with
   `startswith("prepaid")`. We never repeat the payment_link to a model; whether to show it to the customer
   is the open question about how the link reaches them.
+
+## D17. Same-day slot cutoffs and clock times (2026-12-22)
+- We deliver in slots and never offer or confirm clock times. A same-day slot is gone from its cutoff time
+  onward, in IST: morning 08:00, afternoon 11:00, evening 15:00. **UNCONFIRMED: these are our defaults, not
+  Dellivery's.** Configurable with `SLOT_CUTOFF_MORNING`, `SLOT_CUTOFF_AFTERNOON`, `SLOT_CUTOFF_EVENING`.
+  Nothing is offered on a Sunday, and the TMS rule (today to +3 days) is unchanged.
+- The cutoff is checked when a slot is proposed and again when the customer says yes (they may take a while),
+  and once more inside `RescheduleWriter` just before the write (`slot_passed`). A refused slot keeps the day
+  and asks for another slot; if nothing is left today the reply says "from tomorrow".
+- With no slot left today every message that states availability, the opening included, says "from tomorrow"
+  (`{start}` in the templates; "kal se", "कल से", "நாளை முதல்").
+- Clock times (`resolve/clock.py`) only pick a slot, and the reply never repeats the time: 06:00-11:59 morning,
+  12:00-16:59 afternoon, 17:00-20:59 evening, otherwise night (we say we do not deliver at night and list the
+  three slots). A bare 1-5 is read as pm ("5 baje" is evening); a bare 6-12 is asked about unless a slot word
+  settles it ("subah 10 baje"); ranges, several times, or a time that contradicts the slot word are asked about.
+  "12 am" is night.
+- Open: are the cutoffs right for Dellivery's courier runs, and is the mapping of hours to slots theirs?

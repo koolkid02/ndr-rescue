@@ -5,6 +5,8 @@ from __future__ import annotations
 import os
 from dataclasses import dataclass, field
 
+from app.agent.rules import Cutoffs
+
 
 @dataclass(frozen=True)
 class Settings:
@@ -34,6 +36,13 @@ class Settings:
     llm_price_out_usd_per_m: float = 2.50
     usd_to_inr: float = 88.0  # an assumption, not a live rate
     llm_max_rpm: int = 0  # calls per minute we allow ourselves; 0 = no local limit
+    # Latest IST time a same-day slot can still be booked. UNCONFIRMED with Dellivery (docs/decisions.md D17).
+    slot_cutoff_morning: str = "08:00"
+    slot_cutoff_afternoon: str = "11:00"
+    slot_cutoff_evening: str = "15:00"
+
+    def cutoffs(self) -> Cutoffs:
+        return Cutoffs.parse(self.slot_cutoff_morning, self.slot_cutoff_afternoon, self.slot_cutoff_evening)
 
     @classmethod
     def from_env(cls) -> Settings:
@@ -58,4 +67,7 @@ class Settings:
             llm_price_out_usd_per_m=float(e.get("LLM_PRICE_OUT_USD_PER_M", "2.50")),
             usd_to_inr=float(e.get("USD_TO_INR", "88")),
             llm_max_rpm=int(e.get("LLM_MAX_RPM", "0")),
+            slot_cutoff_morning=e.get("SLOT_CUTOFF_MORNING", cls.slot_cutoff_morning),
+            slot_cutoff_afternoon=e.get("SLOT_CUTOFF_AFTERNOON", cls.slot_cutoff_afternoon),
+            slot_cutoff_evening=e.get("SLOT_CUTOFF_EVENING", cls.slot_cutoff_evening),
         )

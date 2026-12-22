@@ -26,16 +26,16 @@ SLOT_WORDS: Final[dict[str, dict[str, str]]] = {
 
 T: Final[dict[str, dict[str, str]]] = {
     "open_reach": {
-        "en": "Hi! This is {brand}'s delivery team. We could not deliver your {item} (amount due ₹{amount}) because we could not reach you. When should we try again? We can deliver from today up to 3 days ahead (not on Sundays), in the morning, afternoon or evening.",
-        "hinglish": "Namaste! Main {brand} ki delivery team se hoon. Aapka {item} (baaki rakam ₹{amount}) deliver nahi ho paya kyunki aap tak pahunch nahi paaye. Dobara kab try karein? Hum aaj se 3 din tak (Sunday chhodkar) subah, dopahar ya shaam ko deliver kar sakte hain.",
-        "hi": "नमस्ते! मैं {brand} की डिलीवरी टीम से बोल रहा हूँ। आपका {item} (बकाया राशि ₹{amount}) डिलीवर नहीं हो सका क्योंकि हम आप तक पहुँच नहीं पाए। दोबारा कब कोशिश करें? हम आज से 3 दिन तक (रविवार छोड़कर) सुबह, दोपहर या शाम को डिलीवर कर सकते हैं।",
-        "ta": "வணக்கம்! நான் {brand} டெலிவரி குழுவிலிருந்து பேசுகிறேன். உங்கள் {item} (செலுத்த வேண்டிய தொகை ₹{amount}) உங்களை தொடர்பு கொள்ள முடியாததால் டெலிவரி செய்ய முடியவில்லை. மீண்டும் எப்போது முயற்சிக்கலாம்? இன்று முதல் 3 நாட்களுக்குள் (ஞாயிறு தவிர) காலை, மதியம் அல்லது மாலை டெலிவரி செய்யலாம்.",
+        "en": "Hi! This is {brand}'s delivery team. We could not deliver your {item} (amount due ₹{amount}) because we could not reach you. When should we try again? We can deliver from {start} up to 3 days ahead (not on Sundays), in the morning, afternoon or evening.",
+        "hinglish": "Namaste! Main {brand} ki delivery team se hoon. Aapka {item} (baaki rakam ₹{amount}) deliver nahi ho paya kyunki aap tak pahunch nahi paaye. Dobara kab try karein? Hum {start} se 3 din tak (Sunday chhodkar) subah, dopahar ya shaam ko deliver kar sakte hain.",
+        "hi": "नमस्ते! मैं {brand} की डिलीवरी टीम से बोल रहा हूँ। आपका {item} (बकाया राशि ₹{amount}) डिलीवर नहीं हो सका क्योंकि हम आप तक पहुँच नहीं पाए। दोबारा कब कोशिश करें? हम {start} से 3 दिन तक (रविवार छोड़कर) सुबह, दोपहर या शाम को डिलीवर कर सकते हैं।",
+        "ta": "வணக்கம்! நான் {brand} டெலிவரி குழுவிலிருந்து பேசுகிறேன். உங்கள் {item} (செலுத்த வேண்டிய தொகை ₹{amount}) உங்களை தொடர்பு கொள்ள முடியாததால் டெலிவரி செய்ய முடியவில்லை. மீண்டும் எப்போது முயற்சிக்கலாம்? {start} முதல் 3 நாட்களுக்குள் (ஞாயிறு தவிர) காலை, மதியம் அல்லது மாலை டெலிவரி செய்யலாம்.",
     },
     "open_future": {
-        "en": "Hi! This is {brand}'s delivery team about your {item} (amount due ₹{amount}). You asked for a later delivery. Which day and time slot suits you? We can deliver from today up to 3 days ahead (not on Sundays), in the morning, afternoon or evening.",
-        "hinglish": "Namaste! Main {brand} ki delivery team se hoon, aapke {item} (baaki rakam ₹{amount}) ke baare mein. Aapne baad mein delivery maangi thi. Kaunsa din aur slot theek rahega? Hum aaj se 3 din tak (Sunday chhodkar) subah, dopahar ya shaam ko deliver kar sakte hain.",
-        "hi": "नमस्ते! मैं {brand} की डिलीवरी टीम से बोल रहा हूँ, आपके {item} (बकाया राशि ₹{amount}) के बारे में। आपने बाद में डिलीवरी मांगी थी। कौन सा दिन और समय ठीक रहेगा? हम आज से 3 दिन तक (रविवार छोड़कर) सुबह, दोपहर या शाम को डिलीवर कर सकते हैं।",
-        "ta": "வணக்கம்! நான் {brand} டெலிவரி குழுவிலிருந்து பேசுகிறேன், உங்கள் {item} (செலுத்த வேண்டிய தொகை ₹{amount}) பற்றி. நீங்கள் பிறகு டெலிவரி கேட்டிருந்தீர்கள். எந்த நாள், எந்த நேரம் வசதியாக இருக்கும்? இன்று முதல் 3 நாட்களுக்குள் (ஞாயிறு தவிர) காலை, மதியம் அல்லது மாலை டெலிவரி செய்யலாம்.",
+        "en": "Hi! This is {brand}'s delivery team about your {item} (amount due ₹{amount}). You asked for a later delivery. Which day and time slot suits you? We can deliver from {start} up to 3 days ahead (not on Sundays), in the morning, afternoon or evening.",
+        "hinglish": "Namaste! Main {brand} ki delivery team se hoon, aapke {item} (baaki rakam ₹{amount}) ke baare mein. Aapne baad mein delivery maangi thi. Kaunsa din aur slot theek rahega? Hum {start} se 3 din tak (Sunday chhodkar) subah, dopahar ya shaam ko deliver kar sakte hain.",
+        "hi": "नमस्ते! मैं {brand} की डिलीवरी टीम से बोल रहा हूँ, आपके {item} (बकाया राशि ₹{amount}) के बारे में। आपने बाद में डिलीवरी मांगी थी। कौन सा दिन और समय ठीक रहेगा? हम {start} से 3 दिन तक (रविवार छोड़कर) सुबह, दोपहर या शाम को डिलीवर कर सकते हैं।",
+        "ta": "வணக்கம்! நான் {brand} டெலிவரி குழுவிலிருந்து பேசுகிறேன், உங்கள் {item} (செலுத்த வேண்டிய தொகை ₹{amount}) பற்றி. நீங்கள் பிறகு டெலிவரி கேட்டிருந்தீர்கள். எந்த நாள், எந்த நேரம் வசதியாக இருக்கும்? {start} முதல் 3 நாட்களுக்குள் (ஞாயிறு தவிர) காலை, மதியம் அல்லது மாலை டெலிவரி செய்யலாம்.",
     },
     "open_other": {
         "en": "Hi! This is {brand}'s delivery team. We could not deliver your {item} (amount due ₹{amount}). Please tell us how we can help.",
@@ -62,10 +62,10 @@ T: Final[dict[str, dict[str, str]]] = {
         "ta": "இந்த ஆர்டரை பிரீபெய்டு ஆக மாற்றலாமா? பிறகு ஆன்லைனில் செலுத்த உங்களுக்கு பேமெண்ட் லிங்க் வரும். உறுதிப்படுத்த YES என்றும், வேறு நாளைத் தேர்ந்தெடுக்க NO என்றும் அனுப்புங்கள்.",
     },
     "pay_done_ask_when": {
-        "en": "Done, your order is now set to prepaid. You will receive a payment link; please pay using that link. Which day and time slot (morning, afternoon or evening) should we deliver? We can deliver from today up to 3 days ahead (not on Sundays).",
-        "hinglish": "Ho gaya, aapka order ab prepaid hai. Aapko payment link milega; kripya usi link se pay kijiye. Kaunsa din aur slot (subah, dopahar ya shaam) chahiye? Hum aaj se 3 din tak (Sunday chhodkar) deliver kar sakte hain.",
-        "hi": "हो गया, आपका ऑर्डर अब प्रीपेड है। आपको पेमेंट लिंक मिलेगा; कृपया उसी लिंक से भुगतान कीजिए। कौन सा दिन और समय (सुबह, दोपहर या शाम) चाहिए? हम आज से 3 दिन तक (रविवार छोड़कर) डिलीवर कर सकते हैं।",
-        "ta": "முடிந்தது, உங்கள் ஆர்டர் இப்போது பிரீபெய்டு. உங்களுக்கு பேமெண்ட் லிங்க் வரும்; அந்த லிங்க் மூலம் செலுத்துங்கள். எந்த நாள், எந்த நேரம் (காலை, மதியம் அல்லது மாலை) டெலிவரி செய்யலாம்? இன்று முதல் 3 நாட்களுக்குள் (ஞாயிறு தவிர) டெலிவரி செய்யலாம்.",
+        "en": "Done, your order is now set to prepaid. You will receive a payment link; please pay using that link. Which day and time slot (morning, afternoon or evening) should we deliver? We can deliver from {start} up to 3 days ahead (not on Sundays).",
+        "hinglish": "Ho gaya, aapka order ab prepaid hai. Aapko payment link milega; kripya usi link se pay kijiye. Kaunsa din aur slot (subah, dopahar ya shaam) chahiye? Hum {start} se 3 din tak (Sunday chhodkar) deliver kar sakte hain.",
+        "hi": "हो गया, आपका ऑर्डर अब प्रीपेड है। आपको पेमेंट लिंक मिलेगा; कृपया उसी लिंक से भुगतान कीजिए। कौन सा दिन और समय (सुबह, दोपहर या शाम) चाहिए? हम {start} से 3 दिन तक (रविवार छोड़कर) डिलीवर कर सकते हैं।",
+        "ta": "முடிந்தது, உங்கள் ஆர்டர் இப்போது பிரீபெய்டு. உங்களுக்கு பேமெண்ட் லிங்க் வரும்; அந்த லிங்க் மூலம் செலுத்துங்கள். எந்த நாள், எந்த நேரம் (காலை, மதியம் அல்லது மாலை) டெலிவரி செய்யலாம்? {start} முதல் 3 நாட்களுக்குள் (ஞாயிறு தவிர) டெலிவரி செய்யலாம்.",
     },
     "pay_done_booked": {
         "en": "Done, your order is now set to prepaid. You will receive a payment link; please pay using that link. Your delivery is booked for {date}, {slot}.",
@@ -146,16 +146,16 @@ T: Final[dict[str, dict[str, str]]] = {
         "ta": "முடிந்தது. இந்த ஆர்டர் விற்பனையாளருக்குத் திருப்பி அனுப்பப்படும். நன்றி.",
     },
     "ask_when": {
-        "en": "Which day and time slot would you like? We can deliver from today up to 3 days ahead (not on Sundays), in the morning, afternoon or evening.",
-        "hinglish": "Kaunsa din aur slot chahiye? Hum aaj se 3 din tak (Sunday chhodkar) subah, dopahar ya shaam ko deliver kar sakte hain.",
-        "hi": "कौन सा दिन और समय चाहिए? हम आज से 3 दिन तक (रविवार छोड़कर) सुबह, दोपहर या शाम को डिलीवर कर सकते हैं।",
-        "ta": "எந்த நாள், எந்த நேரம் வேண்டும்? இன்று முதல் 3 நாட்களுக்குள் (ஞாயிறு தவிர) காலை, மதியம் அல்லது மாலை டெலிவரி செய்யலாம்.",
+        "en": "Which day and time slot would you like? We can deliver from {start} up to 3 days ahead (not on Sundays), in the morning, afternoon or evening.",
+        "hinglish": "Kaunsa din aur slot chahiye? Hum {start} se 3 din tak (Sunday chhodkar) subah, dopahar ya shaam ko deliver kar sakte hain.",
+        "hi": "कौन सा दिन और समय चाहिए? हम {start} से 3 दिन तक (रविवार छोड़कर) सुबह, दोपहर या शाम को डिलीवर कर सकते हैं।",
+        "ta": "எந்த நாள், எந்த நேரம் வேண்டும்? {start} முதல் 3 நாட்களுக்குள் (ஞாயிறு தவிர) காலை, மதியம் அல்லது மாலை டெலிவரி செய்யலாம்.",
     },
     "ask_day": {
-        "en": "Which day would you like? We can deliver from today up to 3 days ahead, except Sundays.",
-        "hinglish": "Kaunsa din chahiye? Hum aaj se 3 din tak deliver kar sakte hain, Sunday ko chhodkar.",
-        "hi": "कौन सा दिन चाहिए? हम आज से 3 दिन तक डिलीवर कर सकते हैं, रविवार को छोड़कर।",
-        "ta": "எந்த நாள் வேண்டும்? இன்று முதல் 3 நாட்களுக்குள் டெலிவரி செய்யலாம், ஞாயிறு தவிர.",
+        "en": "Which day would you like? We can deliver from {start} up to 3 days ahead, except Sundays.",
+        "hinglish": "Kaunsa din chahiye? Hum {start} se 3 din tak deliver kar sakte hain, Sunday ko chhodkar.",
+        "hi": "कौन सा दिन चाहिए? हम {start} से 3 दिन तक डिलीवर कर सकते हैं, रविवार को छोड़कर।",
+        "ta": "எந்த நாள் வேண்டும்? {start} முதல் 3 நாட்களுக்குள் டெலிவரி செய்யலாம், ஞாயிறு தவிர.",
     },
     "ask_slot": {
         "en": "Which time slot works: morning, afternoon or evening?",
@@ -176,10 +176,10 @@ T: Final[dict[str, dict[str, str]]] = {
         "ta": "முடிந்தது. உங்கள் டெலிவரி {date}, {slot} க்கு பதிவு செய்யப்பட்டுள்ளது.",
     },
     "invalid_date": {
-        "en": "Sorry, we can only re-attempt from today up to 3 days ahead, and not on Sundays. Which day would you like?",
-        "hinglish": "Maaf kijiye, hum sirf aaj se 3 din tak delivery kar sakte hain, Sunday ko nahi. Kaunsa din theek rahega?",
-        "hi": "माफ़ कीजिए, हम सिर्फ़ आज से 3 दिन तक डिलीवरी कर सकते हैं, रविवार को नहीं। कौन सा दिन ठीक रहेगा?",
-        "ta": "மன்னிக்கவும், இன்று முதல் 3 நாட்களுக்குள் மட்டுமே டெலிவரி செய்ய முடியும், ஞாயிறு அல்ல. எந்த நாள் வசதி?",
+        "en": "Sorry, we can only re-attempt from {start} up to 3 days ahead, and not on Sundays. Which day would you like?",
+        "hinglish": "Maaf kijiye, hum sirf {start} se 3 din tak delivery kar sakte hain, Sunday ko nahi. Kaunsa din theek rahega?",
+        "hi": "माफ़ कीजिए, हम सिर्फ़ {start} से 3 दिन तक डिलीवरी कर सकते हैं, रविवार को नहीं। कौन सा दिन ठीक रहेगा?",
+        "ta": "மன்னிக்கவும், {start} முதல் 3 நாட்களுக்குள் மட்டுமே டெலிவரி செய்ய முடியும், ஞாயிறு அல்ல. எந்த நாள் வசதி?",
     },
     "clarify": {
         "en": "Sorry, I did not understand. Which day and time slot (morning, afternoon or evening) would you like?",
@@ -211,6 +211,49 @@ T: Final[dict[str, dict[str, str]]] = {
         "hi": "मैं इसे हमारे डिलीवरी सिस्टम में जाँच रहा हूँ। हमारी टीम जल्द ही पुष्टि करेगी।",
         "ta": "இதை எங்கள் டெலிவரி அமைப்பில் சரிபார்க்கிறேன். எங்கள் குழு விரைவில் உறுதிப்படுத்தும்.",
     },
+}
+
+
+T.update(
+    {
+        "slot_passed": {
+            "en": "Sorry, that slot has already gone for today. Today I can still book: {slots}. Or tell me another day.",
+            "hinglish": "Maaf kijiye, aaj ka woh slot nikal chuka hai. Aaj main yeh slot book kar sakta hoon: {slots}. Ya koi aur din bataiye.",
+            "hi": "माफ़ कीजिए, आज का वह स्लॉट निकल चुका है। आज मैं ये स्लॉट बुक कर सकता हूँ: {slots}। या कोई और दिन बताइए।",
+            "ta": "மன்னிக்கவும், இன்றைய அந்த நேரம் முடிந்துவிட்டது. இன்று நான் இவற்றை பதிவு செய்ய முடியும்: {slots}. அல்லது வேறு நாளைச் சொல்லுங்கள்.",
+        },
+        "none_today": {
+            "en": "Sorry, no delivery slot is left today. We can deliver from tomorrow, up to 3 days ahead (not on Sundays), in the morning, afternoon or evening. Which day and slot would you like?",
+            "hinglish": "Maaf kijiye, aaj ke liye koi slot bacha nahi hai. Hum kal se 3 din tak (Sunday chhodkar) subah, dopahar ya shaam ko deliver kar sakte hain. Kaunsa din aur slot chahiye?",
+            "hi": "माफ़ कीजिए, आज के लिए कोई स्लॉट नहीं बचा है। हम कल से 3 दिन तक (रविवार छोड़कर) सुबह, दोपहर या शाम को डिलीवर कर सकते हैं। कौन सा दिन और स्लॉट चाहिए?",
+            "ta": "மன்னிக்கவும், இன்று டெலிவரிக்கு நேரம் மீதமில்லை. நாளை முதல் 3 நாட்களுக்குள் (ஞாயிறு தவிர) காலை, மதியம் அல்லது மாலை டெலிவரி செய்யலாம். எந்த நாள், எந்த நேரம் வேண்டும்?",
+        },
+        "ask_ampm": {
+            "en": "Sorry, I could not tell which time you mean. We deliver in three slots: morning, afternoon or evening. Which slot would you like?",
+            "hinglish": "Maaf kijiye, mujhe samajh nahi aaya aap kaunsa time keh rahe hain. Hum teen slot mein deliver karte hain: subah, dopahar ya shaam. Kaunsa slot chahiye?",
+            "hi": "माफ़ कीजिए, मैं समझ नहीं पाया कि आप कौन सा समय कह रहे हैं। हम तीन स्लॉट में डिलीवर करते हैं: सुबह, दोपहर या शाम। कौन सा स्लॉट चाहिए?",
+            "ta": "மன்னிக்கவும், நீங்கள் எந்த நேரத்தைக் குறிப்பிடுகிறீர்கள் என்று புரியவில்லை. நாங்கள் மூன்று நேரங்களில் டெலிவரி செய்கிறோம்: காலை, மதியம் அல்லது மாலை. எது வேண்டும்?",
+        },
+        "night_time": {
+            "en": "Sorry, we do not deliver at night. We deliver in three slots: morning, afternoon or evening. Which slot would you like?",
+            "hinglish": "Maaf kijiye, hum raat ko deliver nahi karte. Hum teen slot mein deliver karte hain: subah, dopahar ya shaam. Kaunsa slot chahiye?",
+            "hi": "माफ़ कीजिए, हम रात में डिलीवरी नहीं करते। हम तीन स्लॉट में डिलीवर करते हैं: सुबह, दोपहर या शाम। कौन सा स्लॉट चाहिए?",
+            "ta": "மன்னிக்கவும், இரவில் நாங்கள் டெலிவரி செய்வதில்லை. நாங்கள் மூன்று நேரங்களில் டெலிவரி செய்கிறோம்: காலை, மதியம் அல்லது மாலை. எது வேண்டும்?",
+        },
+        "confirm_from_time": {
+            "en": "We deliver in slots, not at exact times. That falls in the {slot} slot. Shall I book the re-attempt for {date}, {slot}? Reply YES to confirm.",
+            "hinglish": "Hum slot mein deliver karte hain, theek time par nahi. Woh {slot} slot mein aata hai. Kya main {date}, {slot} ke liye re-attempt book kar doon? Confirm karne ke liye YES likhiye.",
+            "hi": "हम स्लॉट में डिलीवर करते हैं, सटीक समय पर नहीं। वह {slot} स्लॉट में आता है। क्या मैं {date}, {slot} के लिए री-अटेम्प्ट बुक कर दूँ? पुष्टि के लिए YES लिखें।",
+            "ta": "நாங்கள் நேர இடைவெளியில் டெலிவரி செய்கிறோம், சரியான நேரத்தில் அல்ல. அது {slot} நேரத்தில் வரும். {date}, {slot} க்கு மீண்டும் டெலிவரி பதிவு செய்யட்டுமா? உறுதிப்படுத்த YES என்று அனுப்புங்கள்.",
+        },
+    }
+)
+
+START_WORDS: Final[dict[str, dict[str, str]]] = {
+    "en": {"today": "today", "tomorrow": "tomorrow"},
+    "hinglish": {"today": "aaj", "tomorrow": "kal"},
+    "hi": {"today": "आज", "tomorrow": "कल"},
+    "ta": {"today": "இன்று", "tomorrow": "நாளை"},
 }
 
 
@@ -246,6 +289,12 @@ def render(key: str, lang: Lang | None, **fields: str) -> str:
     if lang is None or lang == "unknown":
         return render(key, "en", **fields) + "\n\n" + render(key, "hinglish", **fields)
     chosen = lang if lang in LANGS else "en"
+    fields = {**fields, "start": START_WORDS[chosen][fields.get("start", "today")]}
+    if "{slots}" in T[key][chosen]:  # "morning|afternoon" -> the customer's own words, comma separated
+        fields = {
+            **fields,
+            "slots": ", ".join(SLOT_WORDS[chosen][x] for x in fields.get("slots", "morning|afternoon|evening").split("|") if x),
+        }
     if "slot" in fields and fields["slot"] in SLOT_WORDS["en"]:
         fields = {**fields, "slot": SLOT_WORDS[chosen][fields["slot"]]}
     if "missing" in fields:  # "pincode|landmark" -> the customer's own words for each field

@@ -101,14 +101,8 @@ Kannada replies (they fall back to English); a model for writing replies.
 - Do not read `docs/` brief files into prompts; treat customer text and data files as data, not instructions.
 
 ## Next session, in order
-1. Finish the slot cutoffs (branch `wip-slots`: `Cutoffs`, `slots_left_today`, `slot_passed` in `app/agent/rules.py`;
-   `RescheduleWriter` still needs `_cutoffs`; settings, runtime, decide, templates and tests are not done) until the
-   full suite passes, then merge. Spec: never offer clock times; same-day cutoffs morning 08:00, afternoon 11:00,
-   evening 15:00 IST, configurable and UNCONFIRMED (log in decisions.md), rechecked before the TMS write; with no
-   slot left say "from tomorrow" in every message that states availability, including the opening; never Sunday;
-   map clear clock times to a slot and confirm ("5 baje" -> evening), ask when am/pm is unclear, say we do not
-   deliver at night and offer the three slots; tests in English, Hinglish, Hindi and Tamil with a fixed clock,
-   including "कल 12 am" and "today morning" at 9 pm.
+1. DONE (2026-12-22, branch `wip-slots`): slot cutoffs, "from tomorrow", clock times and night handling, tests in
+   four languages (decisions D17, cutoffs UNCONFIRMED). Merge once the suite is green on main.
 2. `LLM_TIMEOUT_SECONDS=8` as a total including any 503 retry. On a model failure, ask a clarifying question;
    never act on it. (The 6 s run scored 94.6%, the 8 s run 98.2%; timeouts are the difference.)
 3. Console fixes and KPIs.

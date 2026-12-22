@@ -66,7 +66,9 @@ class ConversationService:
         self._pkey = settings.phone_hash_key or secrets.token_hex(16)
         self._lock = threading.RLock()
         self._limiters: dict[str, RateLimiter] = {}  # per TMS key, in memory only
-        self._rt = Runtime(conn, clock, settings.raw_retention_days, classifier=classifier)
+        self._rt = Runtime(
+            conn, clock, settings.raw_retention_days, classifier=classifier, cutoffs=settings.cutoffs()
+        )
         self._graph = build_graph(self._rt)
         self._by_ndr: dict[str, str] = {}
 
@@ -87,7 +89,7 @@ class ConversationService:
             known = self._rt.conversations.get(case_id)
             if existed and known is not None:  # the same NDR again: same conversation, fresh key
                 known.api_key, known.client = api_key, client
-                known.writer = RescheduleWriter(client, conn, now=self._rt.clock)
+                known.writer = RescheduleWriter(client, conn, now=self._rt.clock, cutoffs=self._rt.cutoffs)
                 known.optout = OptOutWriter(client, conn)
                 known.addr_writer = AddressWriter(client, conn, now=self._rt.clock)
                 known.rto_writer = RtoWriter(client, conn)
@@ -99,7 +101,7 @@ class ConversationService:
                 id=case_id, case_id=case_id, ndr_id=ndr.ndr_id, awb=ndr.awb, brand=ndr.brand,
                 item=ndr.item_names[0] if ndr.item_names else "order", reason_code=ndr.reason_code,
                 phone_hash=phash, api_key=api_key, client=client,
-                writer=RescheduleWriter(client, conn, now=self._rt.clock),
+                writer=RescheduleWriter(client, conn, now=self._rt.clock, cutoffs=self._rt.cutoffs),
                 optout=OptOutWriter(client, conn), language=lang, amount=ndr.cod_amount or 0,
                 addr_writer=AddressWriter(client, conn, now=self._rt.clock),
                 rto_writer=RtoWriter(client, conn), pay_writer=PaymentWriter(client, conn),

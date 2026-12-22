@@ -22,7 +22,7 @@ from app.agent.decide import REPEATS, Action, Booked, decide
 from app.agent.resolve.dates import today_ist
 from app.agent.resolve.resolver import SafeFields, resolve
 from app.agent.routing import address_claim, route
-from app.agent.rules import RuleViolation
+from app.agent.rules import DEFAULT_CUTOFFS, Cutoffs, RuleViolation, slots_left_today
 from app.db import conversations as db
 from app.llm.intent import IntentClassifier, IntentRequest
 from app.messages.templates import fmt_date, render
@@ -59,9 +59,13 @@ class Runtime:
     retention_days: int
     conversations: dict[str, Conversation] = field(default_factory=dict)
     classifier: IntentClassifier | None = None
+    cutoffs: Cutoffs = DEFAULT_CUTOFFS
 
     def today(self) -> date:
         return today_ist(self.clock())
+
+    def slots_left(self) -> tuple[str, ...]:
+        return slots_left_today(self.clock(), self.cutoffs)
 
 
 def build_graph(rt: Runtime) -> Any:
@@ -177,7 +181,7 @@ def build_graph(rt: Runtime) -> Any:
         if conv.stage == "writing":
             _settle(rt, conv)  # an earlier write was left unsure: look before saying anything
         action = decide(
-            conv.context(rt.today()),
+            conv.context(rt.today(), rt.slots_left()),
             state["fields"],
             state["date_reason"],
             blocked=state.get("blocked", False),
@@ -204,7 +208,8 @@ def build_graph(rt: Runtime) -> Any:
                 conv.proposal, conv.stage = Booked(a.day, a.slot), "confirming"
                 conv.partial_day = conv.partial_slot = None
                 db.set_case(rt.conn, conv.case_id, "confirming")
-                keys.append(("confirm", {"date": fmt_date(a.day), "slot": a.slot}))
+                key = "confirm_from_time" if state["fields"].time_hint == "mapped" else "confirm"
+                keys.append((key, {"date": fmt_date(a.day), "slot": a.slot}))
             case "write":
                 assert a.day is not None and a.slot is not None
                 keys += _write(rt, conv, state, a.day, a.slot)
@@ -222,6 +227,14 @@ def build_graph(rt: Runtime) -> Any:
             case "invalid_date":
                 conv.partial_day = None
                 keys.append(("invalid_date", {}))
+            case "slot_passed" | "none_today" | "night_time" | "ask_ampm":
+                conv.proposal = None  # nothing stays proposed that we are no longer going to book
+                conv.partial_day = a.day if a.kind != "none_today" else None
+                conv.partial_slot = None
+                if conv.stage == "confirming":
+                    conv.stage = "booked" if conv.booked else "asking"
+                    db.set_case(rt.conn, conv.case_id, "resolved" if conv.booked else "replied")
+                keys.append((a.kind, {"slots": "|".join(rt.slots_left())}))
             case "clarify" | "offer_prepaid" | "propose_prepaid":
                 conv.unclear += a.why == "no_usable_details"  # asked again because nothing usable came back
                 if a.kind != "clarify":
@@ -294,6 +307,7 @@ def compose(rt: Runtime, conv: Conversation, key: str, extra: dict[str, str]) ->
     """(template, text to send). A reply that shows the customer's address keeps "{address}" in the
     template, which is what is stored with the trail; the real text goes only to the customer."""
     fields = {"brand": conv.brand, "item": conv.item, "amount": str(conv.amount)}
+    fields["start"] = "today" if rt.slots_left() else "tomorrow"  # no slot left today: say "from tomorrow"
     fields |= {k: v for k, v in extra.items() if k != "address"}
     token = extra.get("address")
     if token is None:
@@ -415,6 +429,9 @@ def _write(
             {"reason": e.reason},
             rt.clock(),
         )
+        if e.reason == "slot_passed":
+            left = rt.slots_left()
+            return [("slot_passed" if left else "none_today", {"slots": "|".join(left)})]
         return [("invalid_date", {})]
     db.audit(rt.conn, conv.case_id, state["trace_id"], "act", "write",
              {"status": out.status, "reason": out.reason}, rt.clock())  # fmt: skip

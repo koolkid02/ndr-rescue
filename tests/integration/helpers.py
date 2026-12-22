@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from fastapi.testclient import TestClient
@@ -31,6 +32,7 @@ class Env:
         self.fake.add_ndr(AWB, NDR, reason_code=reason)
         self.fake.ndrs[0]["customer"]["preferred_language"] = lang
         self.today = [MON]
+        self.at: datetime | None = None  # a fixed instant overrides the default 11:30 IST
         settings = Settings(
             eval_hooks_enabled=enabled,
             phone_hash_key="test-hash-key",
@@ -40,7 +42,7 @@ class Env:
         self.app = create_app(
             settings,
             transport_factory=lambda: self.fake,
-            clock=lambda: ist_morning(self.today[0]),
+            clock=lambda: self.at or ist_morning(self.today[0]),
             sleep=self.clock.sleep,
             classifier=classifier,  # type: ignore[arg-type]
         )
@@ -55,3 +57,8 @@ class Env:
         r = self.http.post(f"/api/eval/conversations/{cid}/messages", json={"text": text})
         assert r.status_code == 200, r.text
         return [m["text"] for m in r.json()["messages"]]
+
+
+def ist(day: Any, hour: int, minute: int = 0) -> datetime:
+    """The UTC instant for `hour:minute` IST on `day`."""
+    return datetime(day.year, day.month, day.day, hour, minute, tzinfo=UTC) - timedelta(hours=5, minutes=30)

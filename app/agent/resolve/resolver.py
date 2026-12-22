@@ -14,6 +14,8 @@ import regex
 
 from app.agent.ports import PincodeChecker, PincodeStatus
 from app.agent.resolve.address import AddressParts, extract_address
+from app.agent.resolve.clock import Hint as ClockHint
+from app.agent.resolve.clock import resolve_clock
 from app.agent.resolve.dates import DateResolution, resolve_date
 from app.agent.resolve.intent import detect_confirmation, detect_opt_out
 from app.agent.resolve.payment import Payment, detect_payment
@@ -45,6 +47,7 @@ class SafeFields:
     has_landmark: bool
     has_city: bool
     payment: Payment = "none"
+    time_hint: ClockHint = "none"  # mapped (slot came from a clock time), night, ask (am/pm unclear)
 
 
 @dataclass(frozen=True)
@@ -81,6 +84,14 @@ def resolve(text: str, today: date, pincodes: PincodeChecker | None = None) -> R
     s = resolve_slot(text)
     if not isinstance(d.value, str) and _chatter(text, s.value != "unknown", d):
         d = DateResolution("unknown", "DATE-CHATTER-01", "off_topic_question")
+    word = s.value if s.value != "unknown" else ("night" if s.reason == "slot_not_offered" else None)
+    clock = resolve_clock(text, word)
+    slot_value = s.value
+    if clock.hint == "mapped" and s.value == "unknown":
+        slot_value = clock.slot  # type: ignore[assignment]
+    elif clock.hint == "ask":
+        slot_value = "unknown"
+    time_hint: ClockHint = clock.hint if clock.hint != "mapped" or word is None else "none"
     opt, opt_rule = detect_opt_out(text)
     conf, conf_rule = detect_confirmation(text)
     pay, pay_rule = detect_payment(text)
@@ -101,6 +112,7 @@ def resolve(text: str, today: date, pincodes: PincodeChecker | None = None) -> R
     decisions = [
         ResolveDecision("date", d.rule_id, d.reason),
         ResolveDecision("slot", s.rule_id, s.reason),
+        ResolveDecision("clock", clock.rule_id, clock.hint),
         ResolveDecision("opt_out", opt_rule, opt),
         ResolveDecision("confirmation", conf_rule, conf),
         ResolveDecision("payment", pay_rule, pay),
@@ -110,7 +122,7 @@ def resolve(text: str, today: date, pincodes: PincodeChecker | None = None) -> R
     return Resolution(
         SafeFields(
             date=d.value,
-            slot=s.value,
+            slot=slot_value,
             opt_out=opt,
             confirmation=conf,
             pincode=pin,
@@ -118,6 +130,7 @@ def resolve(text: str, today: date, pincodes: PincodeChecker | None = None) -> R
             has_landmark=addr.parts.landmark is not None,
             has_city=addr.parts.city is not None,
             payment=pay,
+            time_hint=time_hint,
         ),
         addr.parts,
         tuple(decisions),

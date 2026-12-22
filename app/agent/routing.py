@@ -51,12 +51,17 @@ def address_claim(f: SafeFields) -> bool:
     a date ("23/12", "2 din baad"), so those only count when the message names no day or slot."""
     strong = f.has_landmark or f.has_city
     weak = f.pincode != "missing" or f.has_house_number
-    says_when = not isinstance(f.date, str) or f.slot != "unknown"
+    says_when = not isinstance(f.date, str) or f.slot != "unknown" or f.time_hint != "none"
     return strong or (weak and not says_when)
 
 
 def _says_when(f: SafeFields, date_reason: str) -> bool:
-    return not isinstance(f.date, str) or f.slot != "unknown" or date_reason in DATE_PROBLEMS
+    return (
+        not isinstance(f.date, str)
+        or f.slot != "unknown"
+        or f.time_hint != "none"
+        or date_reason in DATE_PROBLEMS
+    )
 
 
 def _reschedule_claim(f: SafeFields, stage: str, date_reason: str) -> bool:

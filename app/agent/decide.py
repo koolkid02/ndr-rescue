@@ -21,6 +21,7 @@ Kind = Literal[
     "confirm_new_address", "address_write", "address_settle",
     "offer_options", "propose_rto", "rto_write", "soft_stop",
     "offer_prepaid", "propose_prepaid", "pay_write",
+    "slot_passed", "none_today", "night_time", "ask_ampm",
 ]  # fmt: skip
 
 MAX_UNCLEAR = 2
@@ -51,6 +52,7 @@ class Context:
     rto_stage: str = "none"
     pay_stage: str = "none"  # none, offer (asked online or another slot), confirm, writing
     prepaid_done: bool = False
+    slots_left: tuple[str, ...] = ("morning", "afternoon", "evening")  # still bookable today (IST cutoffs)
 
 
 @dataclass(frozen=True)
@@ -171,13 +173,17 @@ def decide(
     new_day = f.date if not isinstance(f.date, str) else None
     new_slot = f.slot if f.slot != "unknown" else None
 
+    if f.time_hint in ("night", "ask"):  # never guessed, never confirmed: say what we can do and ask
+        kind: Kind = "night_time" if f.time_hint == "night" else "ask_ampm"
+        return Action(kind, new_day or ctx.partial_day, None, f.time_hint)
+
     if ctx.stage == "confirming" and ctx.proposal is not None:
         day = new_day or ctx.proposal.day
         slot = new_slot or ctx.proposal.slot
         if (day, slot) != (ctx.proposal.day, ctx.proposal.slot):
-            return Action("propose", day, slot, "changed_proposal")  # new details: confirm those instead
+            return _gone(ctx, day, slot) or Action("propose", day, slot, "changed_proposal")
         if f.confirmation == "yes":
-            return Action("write", day, slot, "confirmed")
+            return _gone(ctx, day, slot) or Action("write", day, slot, "confirmed")  # rechecked just before
         if f.confirmation == "no":
             return Action("ask_when", why="declined")
         return _unclear(ctx)
@@ -190,8 +196,10 @@ def decide(
                 return Action("ack_booked", why="already_booked")
             if ctx.changes_used >= 1 or ctx.booked.day <= ctx.today or have_day <= ctx.today:
                 return Action("handoff_change", why="change_not_automatic")
-        return Action("propose", have_day, have_slot, "details_complete")
+        return _gone(ctx, have_day, have_slot) or Action("propose", have_day, have_slot, "details_complete")
     if have_day is not None:
+        if have_day == ctx.today and not ctx.slots_left:
+            return Action("none_today", why="no_slot_left")
         return Action("ask_slot", have_day, None, "have_day")
     if have_slot is not None:
         return Action("ask_day", None, have_slot, "have_slot")
@@ -204,10 +212,24 @@ def decide(
     return _unclear(ctx)
 
 
+def _gone(ctx: Context, day: date, slot: str) -> Action | None:
+    """A same-day slot past its cutoff (or a Sunday today) cannot be booked. None when it still can."""
+    if day != ctx.today or slot in ctx.slots_left:
+        return None
+    if not ctx.slots_left:
+        return Action("none_today", why="no_slot_left")
+    return Action("slot_passed", day, None, "past_cutoff")
+
+
 def _prepaid_step(ctx: Context, f: SafeFields, date_reason: str) -> Action | None:
     """We asked "pay online or another slot?" (offer) or "switch to prepaid, yes?" (confirm). None when the
     customer named a day or slot instead."""
-    if not isinstance(f.date, str) or f.slot != "unknown" or date_reason in BAD_DATE_REASONS:
+    if (
+        not isinstance(f.date, str)
+        or f.slot != "unknown"
+        or f.time_hint != "none"
+        or date_reason in BAD_DATE_REASONS
+    ):
         return None
     if ctx.pay_stage == "confirm":
         if f.confirmation == "yes":

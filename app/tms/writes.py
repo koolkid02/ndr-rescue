@@ -30,7 +30,7 @@ from datetime import UTC, date, datetime
 from typing import Any, Literal
 
 from app.agent.resolve.dates import today_ist
-from app.agent.rules import validate_reattempt
+from app.agent.rules import DEFAULT_CUTOFFS, Cutoffs, validate_reattempt
 from app.db import tms_writes as repo
 from app.tms.client import TmsClient
 from app.tms.errors import (
@@ -83,8 +83,10 @@ class RescheduleWriter:
         *,
         now: Callable[[], datetime] = lambda: datetime.now(UTC),
         resend_rounds: int = 2,
+        cutoffs: Cutoffs = DEFAULT_CUTOFFS,
     ) -> None:
         self._client, self._conn, self._now, self._rounds = client, conn, now, resend_rounds
+        self._cutoffs = cutoffs
 
     def reschedule(self, case_id: str, ndr_id: str, awb: str, day: date, slot: str) -> Outcome:
         rows = repo.for_case(self._conn, case_id, ACTION)
