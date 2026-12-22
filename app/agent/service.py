@@ -67,7 +67,10 @@ class ConversationService:
     ) -> None:
         self._settings, self._transport_factory, self._sleep = settings, transport_factory, sleep
         self._pkey = settings.phone_hash_key or secrets.token_hex(16)
+        # `_lock` only guards the in-memory dictionaries and is never held across a network or model call.
+        # Each conversation has its own lock, so one slow call holds up that conversation and nothing else.
         self._lock = threading.RLock()
+        self._conv_locks: dict[str, threading.RLock] = {}
         self._limiters: dict[str, RateLimiter] = {}  # per TMS key, in memory only
         self._rt = Runtime(
             conn, clock, settings.raw_retention_days, classifier=classifier, cutoffs=settings.cutoffs()
@@ -75,8 +78,13 @@ class ConversationService:
         self._graph = build_graph(self._rt)
         self._by_ndr: dict[str, str] = {}
 
+    def _lock_for(self, case_id: str) -> Any:
+        with self._lock:
+            return self._conv_locks.setdefault(case_id, threading.RLock())
+
     def _client_for(self, api_key: str) -> HttpTmsClient:
-        limiter = self._limiters.setdefault(api_key, RateLimiter(sleep=self._sleep))
+        with self._lock:
+            limiter = self._limiters.setdefault(api_key, RateLimiter(sleep=self._sleep))
         return HttpTmsClient(self._transport_factory(), api_key, limiter=limiter, sleep=self._sleep)
 
     # ------------------------------------------------------------------ first message
@@ -87,42 +95,45 @@ class ConversationService:
         return hmac.new(self._pkey.encode(), api_key.encode(), hashlib.sha256).hexdigest()[:16]
 
     def start(self, awb: str, api_key: str) -> tuple[str, list[str]]:
-        with self._lock:
-            client = self._client_for(api_key)
-            ndr = client.get_ndr(awb)  # raises TmsAuthError / TmsUnavailable for the caller to map
-            if ndr is None:
-                raise NdrNotFound
-            tenant = self._tenant(api_key)
-            # Everything stored locally (case, writes, keys, phone hash, opt-out) is scoped to this TMS key.
-            ndr = dataclasses.replace(ndr, ndr_id=f"{tenant}:{ndr.ndr_id}")
-            conn, now = self._rt.conn, self._rt.clock()
-            case_id, phash, _ = db.create_case(conn, ndr, f"{self._pkey}:{tenant}", now)
-            lang: Lang | None = ndr.preferred_language if ndr.preferred_language in _KNOWN_LANGS else None  # type: ignore[assignment]
-            conv = Conversation(
-                id=case_id, case_id=case_id, ndr_id=ndr.ndr_id, awb=ndr.awb, brand=ndr.brand,
-                item=ndr.item_names[0] if ndr.item_names else "order", reason_code=ndr.reason_code,
-                phone_hash=phash, api_key=api_key, client=client,
-                writer=RescheduleWriter(client, conn, now=self._rt.clock, cutoffs=self._rt.cutoffs),
-                optout=OptOutWriter(client, conn), language=lang, amount=ndr.cod_amount or 0,
-                addr_writer=AddressWriter(client, conn, now=self._rt.clock),
-                rto_writer=RtoWriter(client, conn), pay_writer=PaymentWriter(client, conn),
-            )  # fmt: skip
-            if ndr.reason_code == "ADDRESS_ISSUE":  # confirm the address on file before booking
-                conv.address_ok, conv.addr_stage = False, "confirm_file"
-                conv.needs = needs_from_remark(ndr.courier_remark)
-            else:
-                conv.needs = frozenset(DEFAULT_NEEDS)
-            if ndr.reason_code == "COD_NOT_READY":
-                conv.pay_stage = "offer"  # the opening asks: pay online, or another slot?
-            if db.opted_out(conn, phash) or self._shipment_opted_out(client, ndr.awb):
+        client = self._client_for(api_key)
+        ndr = client.get_ndr(
+            awb
+        )  # network, no lock held; raises TmsAuthError / TmsUnavailable for the caller
+        if ndr is None:
+            raise NdrNotFound
+        tenant = self._tenant(api_key)
+        # Everything stored locally (case, writes, keys, phone hash, opt-out) is scoped to this TMS key.
+        ndr = dataclasses.replace(ndr, ndr_id=f"{tenant}:{ndr.ndr_id}")
+        conn, now = self._rt.conn, self._rt.clock()
+        case_id, phash, _ = db.create_case(conn, ndr, f"{self._pkey}:{tenant}", now)
+        lang: Lang | None = ndr.preferred_language if ndr.preferred_language in _KNOWN_LANGS else None  # type: ignore[assignment]
+        conv = Conversation(
+            id=case_id, case_id=case_id, ndr_id=ndr.ndr_id, awb=ndr.awb, brand=ndr.brand,
+            item=ndr.item_names[0] if ndr.item_names else "order", reason_code=ndr.reason_code,
+            phone_hash=phash, api_key=api_key, client=client,
+            writer=RescheduleWriter(client, conn, now=self._rt.clock, cutoffs=self._rt.cutoffs),
+            optout=OptOutWriter(client, conn), language=lang, amount=ndr.cod_amount or 0,
+            addr_writer=AddressWriter(client, conn, now=self._rt.clock),
+            rto_writer=RtoWriter(client, conn), pay_writer=PaymentWriter(client, conn),
+        )  # fmt: skip
+        if ndr.reason_code == "ADDRESS_ISSUE":  # confirm the address on file before booking
+            conv.address_ok, conv.addr_stage = False, "confirm_file"
+            conv.needs = needs_from_remark(ndr.courier_remark)
+        else:
+            conv.needs = frozenset(DEFAULT_NEEDS)
+        if ndr.reason_code == "COD_NOT_READY":
+            conv.pay_stage = "offer"  # the opening asks: pay online, or another slot?
+        opted = db.opted_out(conn, phash) or self._shipment_opted_out(client, ndr.awb)  # may call the TMS
+        with self._lock_for(case_id):  # only this conversation waits, and only for the bookkeeping below
+            with self._lock:
+                self._rt.conversations[case_id] = conv
+            if opted:
                 db.add_opt_out(conn, phash, case_id, now)
                 conv.stage = "opted_out"
-                self._rt.conversations[case_id] = conv
                 db.set_case(conn, case_id, "closed", outcome="opt_out")
                 return case_id, []  # checked before every send: never message an opted-out customer
             # Starting an AWB again (the same key) begins a fresh conversation and always opens: whatever
             # happened before, the writers still count what was already written for this case.
-            self._rt.conversations[case_id] = conv
             return case_id, self._opening(conv)
 
     @staticmethod
@@ -148,9 +159,10 @@ class ConversationService:
 
     def handle(self, conversation_id: str, text: str) -> list[str]:
         with self._lock:
-            conv = self._rt.conversations.get(conversation_id)
-            if conv is None:
+            if conversation_id not in self._rt.conversations:
                 raise ConversationNotFound
+        with self._lock_for(conversation_id):  # one message at a time per conversation, others run freely
+            conv = self._rt.conversations[conversation_id]
             if not text.strip():
                 return []  # empty noise: no reply, no work
             retention = self._settings.raw_retention_days
@@ -176,8 +188,15 @@ class ConversationService:
     def recover(self) -> None:
         """After a restart: settle writes that were saved but never confirmed."""
         with self._lock:
-            for conv in list(self._rt.conversations.values()):
+            convs = list(self._rt.conversations.values())
+        for conv in convs:
+            lock = self._lock_for(conv.case_id)
+            if not lock.acquire(blocking=False):
+                continue  # mid-turn (maybe waiting on a slow call): it settles itself or on the next pass
+            try:
                 settle(self._rt, conv)  # this case's writes only, with this case's own TMS client
+            finally:
+                lock.release()
 
     # ------------------------------------------------------------------ desk actions (the console)
 
@@ -189,7 +208,7 @@ class ConversationService:
 
     def takeover(self, case_id: str, desk: str) -> bool:
         """The desk takes the case: the agent stops answering at once. False if another desk user holds it."""
-        with self._lock:
+        with self._lock_for(case_id):
             if not self._case_exists(case_id):
                 raise ConversationNotFound
             if not db.claim_handoff(self._rt.conn, case_id, desk, self._rt.clock()):
@@ -205,7 +224,7 @@ class ConversationService:
 
     def desk_reply(self, case_id: str, text: str, desk: str) -> str:
         """Record a desk message (masked, like every message). Returns "recorded" or "blocked"."""
-        with self._lock:
+        with self._lock_for(case_id):
             if not self._case_exists(case_id):
                 raise ConversationNotFound
             name = db.customer_name(self._rt.conn, case_id)
@@ -220,7 +239,7 @@ class ConversationService:
 
     def desk_close(self, case_id: str, outcome: str, desk: str) -> None:
         """The desk ends the case. It has done any TMS action itself; we only record the result."""
-        with self._lock:
+        with self._lock_for(case_id):
             if not self._case_exists(case_id):
                 raise ConversationNotFound
             now = self._rt.clock()

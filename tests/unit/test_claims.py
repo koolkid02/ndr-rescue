@@ -18,7 +18,8 @@ REFUSAL = [
     "please return this to the seller", "send it back", "take it back", "not interested",
     "I changed my mind",
     "I refuse to take it", "RTO", "I do not want the parcel",  # English
-    "Nahi chahiye ab, wapas le jao", "order cancel karo", "cancel kar do", "return karo", "mujhe yeh nahi chahiye",
+    "Nahi chahiye ab, wapas le jao", "order cancel karo", "cancel kar do", "return karo",
+    "mujhe yeh nahi chahiye",
     "wapas bhej do", "le jao ise",  # Hinglish
     "अब नहीं चाहिए, वापस ले जाइए", "ऑर्डर रद्द कीजिए", "कैंसल कर दो", "मुझे यह नहीं चाहिए", "वापस भेज दो",  # Hindi
     "இனி வேண்டாம், திருப்பி அனுப்புங்கள்", "ஆர்டரை ரத்து செய்யுங்கள்", "இது வேண்டாம்",  # Tamil
@@ -59,7 +60,8 @@ def test_ordinary_messages_claim_nothing(text: str) -> None:
 
 @pytest.mark.parametrize(
     "text",
-    ["can I get a refund?", "I want my money back", "give me a discount", "any coupon?", "free delivery please",
+    ["can I get a refund?", "I want my money back", "give me a discount", "any coupon?",
+     "free delivery please",
      "paise wapas chahiye", "discount milega?", "डिस्काउंट दो", "पैसे वापस चाहिए", "रिफंड चाहिए",
      "ரீஃபண்ட் வேண்டும்",
      "தள்ளுபடி கிடைக்குமா", "இலவச டெலிவரி வேண்டும்"],
