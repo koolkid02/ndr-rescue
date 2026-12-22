@@ -16,6 +16,7 @@ import argparse
 import json
 import os
 import sys
+import time
 import urllib.error
 import urllib.request
 from datetime import datetime, timedelta, timezone
@@ -84,6 +85,22 @@ class Run:
     def expect_reply(self, replies: list[str], what: str) -> None:
         if not any(r.strip() for r in replies):
             raise Failure(f"no reply after {what}")
+
+    def wake(
+        self, limit: float = 90.0, pause: float = 3.0, *, sleep: Any = time.sleep, clock: Any = time.monotonic
+    ) -> float:
+        """Call /health until it answers {"status": "ok"}, for up to `limit` seconds (a free-plan service
+        sleeps when idle and takes about a minute to wake). Returns the seconds it took."""
+        start = clock()
+        while True:
+            try:
+                if self._call(f"{self.base}/health").get("status") == "ok":
+                    return float(clock() - start)  # type: ignore[no-any-return]
+            except Failure:
+                pass
+            if clock() - start >= limit:
+                raise Failure(f"/health did not answer ok within {limit:.0f} s")
+            sleep(pause)
 
     # -------------------------------------------------------------- the five flows
     def reschedule(self, awb: str) -> str:
@@ -170,6 +187,11 @@ def main(argv: list[str] | None = None) -> int:
         "stop": run.stop,
     }  # noqa: E501
     results: list[Result] = []
+    try:
+        print(f"app awake after {run.wake():.0f} s")
+    except Failure as e:
+        print(f"FAIL  health      {run.scrub(str(e))}")
+        return 1
     for name, awb in chosen.items():
         try:
             results.append(Result(name, True, methods[name](awb)))

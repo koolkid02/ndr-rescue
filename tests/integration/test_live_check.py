@@ -41,6 +41,8 @@ class Local(live.Run):  # type: ignore[name-defined, misc]
             if r.status_code != 200:
                 raise live.Failure(f"HTTP {r.status_code}")
             return r.json()
+        if url.endswith("/health"):
+            return self.env.http.get("/health").json()
         path = url.removeprefix("http://tms")
         resp = self.env.fake(Request("GET", path, {"Authorization": f"Bearer {KEY}"}))
         return resp.json
@@ -76,7 +78,38 @@ def test_the_key_is_never_printed_and_a_missing_key_is_a_usage_error(monkeypatch
     assert live.main(["http://x", "--stop", "A5"]) == 2
     monkeypatch.setenv("TMS_API_KEY", KEY)
     assert live.main(["http://x"]) == 2  # no flow named
+
+    def not_awake(self: Any, *a: Any, **k: Any) -> float:
+        raise live.Failure(f"/health did not answer ok within 90 s ({KEY})")
+
+    monkeypatch.setattr(live.Run, "wake", not_awake)  # do not really wait 90 s
     out = io.StringIO()
     with redirect_stdout(out):
-        code = live.main(["http://127.0.0.1:9", "--stop", "A5"])  # nothing listens there: a clean failure
+        code = live.main(["http://127.0.0.1:9", "--stop", "A5"])
     assert code == 1 and KEY not in out.getvalue() and "FAIL" in out.getvalue()
+
+
+def test_it_waits_for_a_sleeping_app_and_gives_up_after_90_seconds() -> None:
+    now = [0.0]
+    answers = iter([live.Failure("down")] * 4 + [{"status": "ok"}])
+
+    class Sleepy(Local):
+        def _call(self, url: str, body: Any = None, headers: Any = None) -> Any:
+            a = next(answers)
+            if isinstance(a, Exception):
+                raise a
+            return a
+
+    def sleep(s: float) -> None:
+        now[0] += s
+
+    assert Sleepy(world()).wake(sleep=sleep, clock=lambda: now[0]) == 12.0  # four tries 3 s apart, then ok
+
+    class Dead(Local):
+        def _call(self, url: str, body: Any = None, headers: Any = None) -> Any:
+            raise live.Failure("down")
+
+    now[0] = 0.0
+    with pytest.raises(live.Failure, match="90 s"):
+        Dead(world()).wake(sleep=sleep, clock=lambda: now[0])
+    assert 90 <= now[0] < 96

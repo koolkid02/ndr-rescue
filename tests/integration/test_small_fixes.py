@@ -89,3 +89,10 @@ def test_a_return_closed_by_the_desk_shows_as_resolved_too() -> None:
     assert r.status_code == 200
     rows = env.http.get("/api/console/cases", headers=AUTH).json()
     assert [(r["state"], r["outcome"]) for r in rows] == [("resolved", "rto")]
+
+
+def test_a_salary_date_is_no_cash_not_a_delivery_day() -> None:
+    e = Env(lang="en", reason="COD_NOT_READY")
+    cid = e.start()["conversation_id"]
+    out = e.say(cid, "my salary comes on wednesday")
+    assert "payment link" in out[0] and e.fake.posts() == []  # offered prepaid, booked nothing

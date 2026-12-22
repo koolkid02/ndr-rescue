@@ -19,7 +19,7 @@ from app.agent.resolve.clock import Hint as ClockHint
 from app.agent.resolve.clock import resolve_clock
 from app.agent.resolve.dates import DateResolution, resolve_date
 from app.agent.resolve.intent import detect_confirmation, detect_opt_out
-from app.agent.resolve.payment import Payment, detect_payment
+from app.agent.resolve.payment import Payment, detect_payment, without_money_dates
 from app.agent.resolve.slots import resolve_slot
 from app.agent.resolve.types import Confirmation, OptOut, Slot, Unknown
 
@@ -85,7 +85,7 @@ def _chatter(text: str, slot_known: bool, d: DateResolution) -> bool:
 
 
 def resolve(text: str, today: date, pincodes: PincodeChecker | None = None) -> Resolution:
-    d = resolve_date(text, today)
+    d = resolve_date(without_money_dates(text)[0], today)  # a day tied to money is not a delivery day
     s = resolve_slot(text)
     if not isinstance(d.value, str) and _chatter(text, s.value != "unknown", d):
         d = DateResolution("unknown", "DATE-CHATTER-01", "off_topic_question")

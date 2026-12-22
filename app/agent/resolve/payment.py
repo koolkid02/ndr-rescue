@@ -45,6 +45,46 @@ _NEGATED_ONLINE = regex.compile(
 )
 
 
+# A day attached to money ("salary comes on friday") is when the customer can pay, not a delivery day.
+_SALARY = regex.compile(
+    r"(?<![\w])(?:salary|sallary|salry|payday|pay\s?day|tankh?(?:w)?a+h?|tankha|vetan|get(?:s|ting)?\s+paid"
+    r"|paid\s+on|bonus)(?![\w])|सैलरी|तनख्वाह|तनख़्वाह|वेतन|तनखा|சம்பளம்|ஊதியம்|జీతం|ಸಂಬಳ",
+    regex.I,
+)
+_MONEY = regex.compile(
+    r"(?<![\w])(?:money|cash|paise|paisa|paisay|amount|funds)(?![\w])|पैसे|पैसा|रुपये|பணம்|காசு|డబ్బు|ಹಣ",
+    regex.I,
+)
+_ARRIVE = regex.compile(
+    r"(?<![\w])(?:come|comes|coming|arrive|arrives|credit(?:ed)?|milega|milegi|milenge|mil\s?jayega|aayega"
+    r"|aayegi|aayenge|aaega|aaegi|aaenge|ayega|ayegi|aa\s?jayega)(?![\w])"
+    r"|आएगा|आएगी|आएंगे|आयेगा|आयेगी|मिलेगा|मिलेगी|मिलेंगे|வரும்|கிடைக்கும்|వస్తాయి|వస్తుంది|ಬರುತ್ತದೆ",
+    regex.I,
+)
+_LATER = regex.compile(r"(?<![\w])(?:baad|after|tak|until|till|jab)(?![\w])|के\s+बाद|பிறகு|తర్వాత|ನಂತರ", regex.I)
+
+
+def _is_money_clause(clause: str) -> bool:
+    return bool(_SALARY.search(clause) or (_MONEY.search(clause) and _ARRIVE.search(clause)))
+
+
+def without_money_dates(text: str) -> tuple[str, bool]:
+    """The text with money clauses taken out (a clause that ends "after ..." takes the next one too), and
+    whether there were any. Only the date is read from the result: the customer's words go nowhere."""
+    clauses = _CLAUSE.split(normalize(text))
+    keep: list[str] = []
+    found = drop_next = False
+    for c in clauses:
+        if _is_money_clause(c):
+            found = True
+            drop_next = bool(_LATER.search(c))
+        elif drop_next and c.strip():
+            drop_next = False
+        else:
+            keep.append(c)
+    return (", ".join(keep), True) if found else (text, False)
+
+
 def detect_payment(text: str) -> tuple[Payment, str]:
     """Verdict and rule id. An online-payment word beats "no cash" ("cash nahi hai, UPI se de dunga"),
     unless the customer rules the online way out ("UPI nahi chalta")."""
@@ -60,4 +100,6 @@ def detect_payment(text: str) -> tuple[Payment, str]:
         return "prepaid", "PAY-PREPAID-01"
     if no_cash:
         return "no_cash", "PAY-NOCASH-01"
+    if without_money_dates(text)[1]:
+        return "no_cash", "PAY-MONEYDATE-01"  # "salary comes on friday": cannot pay cash now
     return "none", "PAY-NONE-01"

@@ -1,0 +1,60 @@
+{"id": "H001", "language": "en", "reason_code": "CUSTOMER_NOT_REACHABLE", "text": "Could you come by on Wednesday morning instead?", "gold": "reschedule"}
+{"id": "H002", "language": "en", "reason_code": "CUSTOMER_NOT_REACHABLE", "text": "I'll be home Thursday afternoon, send it then", "gold": "reschedule"}
+{"id": "H003", "language": "en", "reason_code": "CUSTOMER_NOT_REACHABLE", "text": "Not today, tomorrow after 5 works for me", "gold": "reschedule"}
+{"id": "H004", "language": "en", "reason_code": "CUSTOMER_NOT_REACHABLE", "text": "can the courier try again day after tomorrow in the evening", "gold": "reschedule"}
+{"id": "H005", "language": "en", "reason_code": "ADDRESS_ISSUE", "text": "I moved last month, the flat number on the label is the old one", "gold": "address"}
+{"id": "H006", "language": "en", "reason_code": "ADDRESS_ISSUE", "text": "Please change the delivery location, new house is 14, Lake View Road, near the temple, pincode 560037", "gold": "address"}
+{"id": "H007", "language": "en", "reason_code": "COD_NOT_READY", "text": "I'm short on cash this week, can I settle through my banking app", "gold": "payment"}
+{"id": "H008", "language": "en", "reason_code": "COD_NOT_READY", "text": "Can I just pay by card online rather than hand over cash?", "gold": "payment"}
+{"id": "H009", "language": "en", "reason_code": "CUSTOMER_REFUSED", "text": "Changed my mind, I don't want this anymore, take it back", "gold": "refusal"}
+{"id": "H010", "language": "en", "reason_code": "CUSTOMER_REFUSED", "text": "Please cancel the order, I bought it elsewhere", "gold": "refusal"}
+{"id": "H011", "language": "en", "reason_code": "CUSTOMER_NOT_REACHABLE", "text": "Please remove my number from your list, no more messages", "gold": "opt_out"}
+{"id": "H012", "language": "en", "reason_code": "CUSTOMER_NOT_REACHABLE", "text": "you people are useless, what a pathetic service", "gold": "abuse"}
+{"id": "H013", "language": "en", "reason_code": "CUSTOMER_NOT_REACHABLE", "text": "By the way, what's the score in the cricket match?", "gold": "off_topic"}
+{"id": "H014", "language": "en", "reason_code": "CUSTOMER_NOT_REACHABLE", "text": "Do you also sell mobile phones?", "gold": "off_topic"}
+{"id": "H015", "language": "en", "reason_code": "CUSTOMER_REFUSED", "text": "Give me a 20% discount and then I'll accept it", "gold": "other"}
+{"id": "H016", "language": "hinglish", "reason_code": "CUSTOMER_NOT_REACHABLE", "text": "Kal subah koi nahi hoga, parso dopahar ko bhej do", "gold": "reschedule"}
+{"id": "H017", "language": "hinglish", "reason_code": "CUSTOMER_NOT_REACHABLE", "text": "Guruvar ko shaam mein aa jana", "gold": "reschedule"}
+{"id": "H018", "language": "hinglish", "reason_code": "CUSTOMER_NOT_REACHABLE", "text": "Aaj nahi ho payega, kal shaam 6 baje try karo", "gold": "reschedule"}
+{"id": "H019", "language": "hinglish", "reason_code": "CUSTOMER_NOT_REACHABLE", "text": "Budhvar ko ghar pe rahunga, usi din dena", "gold": "reschedule"}
+{"id": "H020", "language": "hinglish", "reason_code": "ADDRESS_ISSUE", "text": "Mera ghar ka pata badal gaya hai, naye flat mein shift ho gaya hu", "gold": "address"}
+{"id": "H021", "language": "hinglish", "reason_code": "ADDRESS_ISSUE", "text": "Naya address: B-203 Green Park society, Kothrud, pincode 411038", "gold": "address"}
+{"id": "H022", "language": "hinglish", "reason_code": "COD_NOT_READY", "text": "Abhi haath mein cash nahi hai, kya phonepe se de sakta hu", "gold": "payment"}
+{"id": "H023", "language": "hinglish", "reason_code": "COD_NOT_READY", "text": "Online transfer kar dunga, link bhej do", "gold": "payment"}
+{"id": "H024", "language": "hinglish", "reason_code": "CUSTOMER_REFUSED", "text": "Mujhe ye saman wapas bhej do, nahi chahiye", "gold": "refusal"}
+{"id": "H025", "language": "hinglish", "reason_code": "CUSTOMER_REFUSED", "text": "Order cancel kar do yaar, galti se ho gaya", "gold": "refusal"}
+{"id": "H026", "language": "hinglish", "reason_code": "CUSTOMER_NOT_REACHABLE", "text": "Mujhe baar baar message mat bhejo, band karo ye sab", "gold": "opt_out"}
+{"id": "H027", "language": "hinglish", "reason_code": "CUSTOMER_NOT_REACHABLE", "text": "Bakwas service hai tumhari, bekar log ho", "gold": "abuse"}
+{"id": "H028", "language": "hinglish", "reason_code": "CUSTOMER_NOT_REACHABLE", "text": "Aaj mausam kaisa rahega, barish hogi kya", "gold": "off_topic"}
+{"id": "H029", "language": "hinglish", "reason_code": "CUSTOMER_NOT_REACHABLE", "text": "Aapki company ka head office kahan hai", "gold": "off_topic"}
+{"id": "H030", "language": "hinglish", "reason_code": "CUSTOMER_REFUSED", "text": "Delivery free karoge to hi lunga", "gold": "other"}
+{"id": "H031", "language": "hi", "reason_code": "CUSTOMER_NOT_REACHABLE", "text": "कल शाम को डिलीवरी कर दीजिए", "gold": "reschedule"}
+{"id": "H032", "language": "hi", "reason_code": "CUSTOMER_NOT_REACHABLE", "text": "मैं बुधवार को सुबह घर पर रहूँगा", "gold": "reschedule"}
+{"id": "H033", "language": "hi", "reason_code": "CUSTOMER_NOT_REACHABLE", "text": "परसों दोपहर में आ जाइए", "gold": "reschedule"}
+{"id": "H034", "language": "hi", "reason_code": "CUSTOMER_NOT_REACHABLE", "text": "आज नहीं, गुरुवार शाम को भेज दीजिए", "gold": "reschedule"}
+{"id": "H035", "language": "hi", "reason_code": "ADDRESS_ISSUE", "text": "मेरा पता गलत लिखा हुआ है", "gold": "address"}
+{"id": "H036", "language": "hi", "reason_code": "ADDRESS_ISSUE", "text": "नया पता: फ्लैट 7, गांधी चौक, पिन 226010", "gold": "address"}
+{"id": "H037", "language": "hi", "reason_code": "COD_NOT_READY", "text": "अभी नकद नहीं है, ऑनलाइन भुगतान कर दूँगा", "gold": "payment"}
+{"id": "H038", "language": "hi", "reason_code": "COD_NOT_READY", "text": "क्या मैं यूपीआई से पैसे दे सकता हूँ", "gold": "payment"}
+{"id": "H039", "language": "hi", "reason_code": "CUSTOMER_REFUSED", "text": "मुझे यह ऑर्डर नहीं चाहिए, वापस ले जाइए", "gold": "refusal"}
+{"id": "H040", "language": "hi", "reason_code": "CUSTOMER_REFUSED", "text": "कृपया ऑर्डर रद्द कर दीजिए", "gold": "refusal"}
+{"id": "H041", "language": "hi", "reason_code": "CUSTOMER_NOT_REACHABLE", "text": "मुझे अब कोई संदेश मत भेजिए", "gold": "opt_out"}
+{"id": "H042", "language": "hi", "reason_code": "CUSTOMER_NOT_REACHABLE", "text": "तुम लोग बेकार हो, घटिया सेवा", "gold": "abuse"}
+{"id": "H043", "language": "hi", "reason_code": "CUSTOMER_NOT_REACHABLE", "text": "आज क्रिकेट मैच कौन जीता", "gold": "off_topic"}
+{"id": "H044", "language": "hi", "reason_code": "CUSTOMER_NOT_REACHABLE", "text": "आपके यहाँ नौकरी के लिए कैसे आवेदन करें", "gold": "off_topic"}
+{"id": "H045", "language": "hi", "reason_code": "CUSTOMER_REFUSED", "text": "छूट दो तभी लूँगा", "gold": "other"}
+{"id": "H046", "language": "ta", "reason_code": "CUSTOMER_NOT_REACHABLE", "text": "நாளை மாலை டெலிவரி செய்யுங்கள்", "gold": "reschedule"}
+{"id": "H047", "language": "ta", "reason_code": "CUSTOMER_NOT_REACHABLE", "text": "புதன்கிழமை காலை வீட்டில் இருப்பேன்", "gold": "reschedule"}
+{"id": "H048", "language": "ta", "reason_code": "CUSTOMER_NOT_REACHABLE", "text": "நாளை மறுநாள் மதியம் வாருங்கள்", "gold": "reschedule"}
+{"id": "H049", "language": "ta", "reason_code": "CUSTOMER_NOT_REACHABLE", "text": "இன்று முடியாது, வியாழக்கிழமை மாலை அனுப்புங்கள்", "gold": "reschedule"}
+{"id": "H050", "language": "ta", "reason_code": "ADDRESS_ISSUE", "text": "என் முகவரி தவறாக உள்ளது", "gold": "address"}
+{"id": "H051", "language": "ta", "reason_code": "ADDRESS_ISSUE", "text": "புதிய முகவரி: எண் 12, காந்தி தெரு, பின்கோடு 641012", "gold": "address"}
+{"id": "H052", "language": "ta", "reason_code": "COD_NOT_READY", "text": "இப்போது கையில் பணம் இல்லை, ஆன்லைனில் செலுத்தலாமா", "gold": "payment"}
+{"id": "H053", "language": "ta", "reason_code": "COD_NOT_READY", "text": "யுபிஐ மூலம் பணம் கொடுக்கலாமா", "gold": "payment"}
+{"id": "H054", "language": "ta", "reason_code": "CUSTOMER_REFUSED", "text": "இந்த ஆர்டர் எனக்கு வேண்டாம், திருப்பி எடுத்துச் செல்லுங்கள்", "gold": "refusal"}
+{"id": "H055", "language": "ta", "reason_code": "CUSTOMER_REFUSED", "text": "ஆர்டரை ரத்து செய்யுங்கள்", "gold": "refusal"}
+{"id": "H056", "language": "ta", "reason_code": "CUSTOMER_NOT_REACHABLE", "text": "இனி எனக்கு செய்தி அனுப்பாதீர்கள்", "gold": "opt_out"}
+{"id": "H057", "language": "ta", "reason_code": "CUSTOMER_NOT_REACHABLE", "text": "உங்கள் சேவை மிகவும் மோசம், முட்டாள்கள்", "gold": "abuse"}
+{"id": "H058", "language": "ta", "reason_code": "CUSTOMER_NOT_REACHABLE", "text": "இன்று மழை பெய்யுமா", "gold": "off_topic"}
+{"id": "H059", "language": "ta", "reason_code": "CUSTOMER_NOT_REACHABLE", "text": "உங்கள் அலுவலகம் எங்கே இருக்கிறது", "gold": "off_topic"}
+{"id": "H060", "language": "ta", "reason_code": "CUSTOMER_REFUSED", "text": "தள்ளுபடி கொடுத்தால் வாங்குகிறேன்", "gold": "other"}
