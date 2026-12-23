@@ -354,15 +354,34 @@ def claim_handoff(conn: sqlite3.Connection, case_id: str, desk: str, now: dateti
 
 
 def add_desk_message(conn: sqlite3.Connection, case_id: str, masked: str | None, block_reason: str | None,
-                     now: datetime) -> None:  # fmt: skip
-    """A desk reply. Only the masked text is kept; a blocked one keeps no text at all."""
+                     now: datetime, raw: str | None = None) -> None:  # fmt: skip
+    """A desk reply. The trail and the console keep only the masked text; a blocked one keeps no text at all.
+    `raw` (a cleared reply) goes to the PII table only, for the customer's own chat page."""
+    mid = str(uuid.uuid4())
     conn.execute(
         "INSERT INTO messages (id, case_id, sender, masked_text, guard_status, block_reason, created_at)"
         " VALUES (?, ?, 'desk', ?, ?, ?, ?)",
-        (str(uuid.uuid4()), case_id, masked, "cleared" if masked is not None else "blocked", block_reason,
-         _iso(now)),
+        (mid, case_id, masked, "cleared" if masked is not None else "blocked", block_reason, _iso(now)),
     )  # fmt: skip
+    if raw is not None and masked is not None:
+        conn.execute("INSERT INTO pii_messages VALUES (?, ?, ?)", (mid, raw, _iso(now + timedelta(days=30))))
     conn.commit()
+
+
+def chat_thread(conn: sqlite3.Connection, case_id: str) -> list[dict[str, str]]:
+    """The conversation as the customer sees it (their own words and the addresses shown to them)."""
+    rows = conn.execute(
+        "SELECT m.id, m.sender, m.masked_text, p.raw_text, m.guard_status, m.created_at FROM messages m"
+        " LEFT JOIN pii_messages p ON p.message_id = m.id WHERE m.case_id = ? ORDER BY m.created_at, m.rowid",
+        (case_id,),
+    ).fetchall()
+    out: list[dict[str, str]] = []
+    for mid, sender, masked, raw, status, at in rows:
+        text = raw if raw is not None else masked
+        if text is None or (sender == "desk" and status != "cleared"):
+            continue
+        out.append({"id": mid, "from": "you" if sender == "customer" else sender, "text": text, "at": at})
+    return out
 
 
 def close_handoffs(conn: sqlite3.Connection, case_id: str, now: datetime) -> None:

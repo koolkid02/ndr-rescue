@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Delivery chat</title>
+<style>
+  :root { --bg:#efeae2; --head:#075e54; --me:#d9fdd3; --them:#fff; --desk:#fff4cc; --ink:#111b21; --mute:#667781; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#0b141a; --head:#1f2c34; --me:#005c4b; --them:#202c33; --desk:#4a3f12; --ink:#e9edef; --mute:#8696a0; } }
+  * { box-sizing:border-box; }
+  html, body { height:100%; margin:0; }
+  body { display:flex; flex-direction:column; background:var(--bg); color:var(--ink); font:15px/1.4 system-ui, sans-serif; }
+  header { background:var(--head); color:#fff; padding:12px 16px; font-weight:600; }
+  header small { display:block; font-weight:400; opacity:.8; font-size:12px; }
+  #thread { flex:1; overflow-y:auto; padding:12px 12px 4px; display:flex; flex-direction:column; gap:6px; }
+  .b { max-width:82%; padding:7px 10px; border-radius:10px; white-space:pre-wrap; word-break:break-word;
+       box-shadow:0 1px 1px rgba(0,0,0,.12); }
+  .b.you { align-self:flex-end; background:var(--me); border-top-right-radius:2px; }
+  .b.agent { align-self:flex-start; background:var(--them); border-top-left-radius:2px; }
+  .b.desk { align-self:flex-start; background:var(--desk); border-top-left-radius:2px; }
+  .who { display:block; font-size:11px; font-weight:600; color:var(--mute); margin-bottom:2px; }
+  .at { display:block; text-align:right; font-size:11px; color:var(--mute); margin-top:2px; }
+  form { display:flex; gap:8px; padding:8px 12px 12px; background:var(--bg); }
+  input { flex:1; font:inherit; color:inherit; background:var(--them); border:0; border-radius:20px; padding:10px 14px; }
+  button { font:inherit; border:0; border-radius:20px; background:#00a884; color:#fff; padding:0 18px; cursor:pointer; }
+  button:disabled { opacity:.5; }
+  #note { text-align:center; font-size:12px; color:var(--mute); padding:0 12px 6px; min-height:18px; }
+</style>
+</head>
+<body>
+<header>Delivery assistant<small>Automated assistant, with the delivery desk on hand</small></header>
+<div id="thread" aria-live="polite"></div>
+<div id="note"></div>
+<form id="f" autocomplete="off">
+  <input id="t" maxlength="1000" placeholder="Type a message" aria-label="Message">
+  <button id="send" type="submit">Send</button>
+</form>
+<script>
+(function () {
+  var token = location.pathname.split("/").pop();
+  var base = "/api/chat/" + encodeURIComponent(token) + "/messages";
+  var thread = document.getElementById("thread"), note = document.getElementById("note");
+  var shown = {};
+  var LABEL = { agent: "Delivery assistant", desk: "Delivery desk" };
+
+  function el(tag, cls, text) {
+    var e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (text !== undefined) e.textContent = text;
+    return e;
+  }
+  function clock(iso) {
+    var d = new Date(iso);
+    return isNaN(d) ? "" : d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  }
+  function draw(list) {
+    var added = false;
+    list.forEach(function (m) {
+      if (shown[m.id]) return;
+      shown[m.id] = true;
+      var b = el("div", "b " + m.from);
+      if (LABEL[m.from]) b.appendChild(el("span", "who", LABEL[m.from]));
+      b.appendChild(document.createTextNode(m.text));
+      b.appendChild(el("span", "at", clock(m.at)));
+      thread.appendChild(b);
+      added = true;
+    });
+    if (added) thread.scrollTop = thread.scrollHeight;
+  }
+  function load() {
+    return fetch(base).then(function (r) {
+      if (!r.ok) throw new Error(r.status);
+      return r.json();
+    }).then(function (j) { draw(j.messages); note.textContent = ""; })
+      .catch(function () { note.textContent = "This link is not valid, or the chat is unavailable."; });
+  }
+  document.getElementById("f").addEventListener("submit", function (ev) {
+    ev.preventDefault();
+    var input = document.getElementById("t"), text = input.value.trim();
+    if (!text) return;
+    var btn = document.getElementById("send");
+    btn.disabled = true;
+    fetch(base, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text: text }) })
+      .then(function (r) {
+        if (r.status === 410) { note.textContent = "This chat has ended."; return; }
+        if (!r.ok) { note.textContent = "Could not send. Please try again."; return; }
+        input.value = "";
+        return load();
+      })
+      .catch(function () { note.textContent = "Could not send. Please try again."; })
+      .then(function () { btn.disabled = false; input.focus(); });
+  });
+  load();
+  setInterval(load, 3000);
+})();
+</script>
+</body>
+</html>

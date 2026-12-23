@@ -72,6 +72,9 @@ def install(app: FastAPI, settings: Settings, service: ConversationService) -> N
         summary = queries.case_summary(conn, case_id)
         if summary is None:
             raise HTTPException(404, "No such case.")
+        summary["chat_link"] = (
+            f"/c/{service.chat_token(case_id)}"  # the customer's private chat (a secret URL)
+        )
         return {"case": summary, "messages": queries.messages(conn, case_id),
                 "timeline": queries.timeline(conn, case_id)}  # fmt: skip
 
@@ -102,8 +105,8 @@ def install(app: FastAPI, settings: Settings, service: ConversationService) -> N
             status = service.desk_reply(case_id, body.text, desk)
         except ConversationNotFound:
             raise HTTPException(404, "No such case.") from None
-        # no outbound channel is connected yet: the reply is recorded on the case, not pushed to the customer
-        return {"status": status, "delivered": False}
+        # "delivered" means it shows in the customer's chat page (their private link); no push channel yet
+        return {"status": status, "delivered": status == "recorded"}
 
     @router.post("/cases/{case_id}/close")
     def close(case_id: str, body: DeskClose, desk: str = Depends(desk_user)) -> dict[str, str]:

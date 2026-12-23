@@ -262,7 +262,7 @@ class ConversationService:
                 reason = None
             except GuardBlocked as e:
                 masked, reason = None, e.rule_id
-            db.add_desk_message(self._rt.conn, case_id, masked, reason, self._rt.clock())
+            db.add_desk_message(self._rt.conn, case_id, masked, reason, self._rt.clock(), raw=text)
             self._desk_audit(case_id, "reply", {"by": desk, "blocked": masked is None})
             return "recorded" if masked is not None else "blocked"
 
@@ -335,6 +335,23 @@ class ConversationService:
         except TmsError:
             return False
         return out.status == "succeeded"
+
+    # ------------------------------------------------------------------ the customer's own chat link
+
+    def chat_token(self, case_id: str) -> str:
+        """A private link token for one conversation: the case id and a keyed signature. Not stored; only
+        someone given the link can open the chat, and nothing in it can be guessed from the case id."""
+        sig = hmac.new(self._pkey.encode(), f"chat:{case_id}".encode(), hashlib.sha256).hexdigest()[:32]
+        return f"{case_id}.{sig}"
+
+    def case_for_token(self, token: str) -> str | None:
+        case_id, _, _sig = token.partition(".")
+        if not case_id or not hmac.compare_digest(token, self.chat_token(case_id)):
+            return None
+        return case_id if self._case_exists(case_id) else None
+
+    def chat_thread(self, case_id: str) -> list[dict[str, str]]:
+        return db.chat_thread(self._rt.conn, case_id)
 
     def refresh_delivery(self) -> dict[str, int]:
         """Ask the TMS whether each rescued case's shipment was delivered (needs the live connection, so only

@@ -64,7 +64,7 @@ def test_a_desk_reply_is_masked_before_it_is_stored() -> None:
     cid = env.start()["conversation_id"]
     _post(env, f"/cases/{cid}/takeover")
     r = _post(env, f"/cases/{cid}/reply", {"text": "I will ring 9876543210 tomorrow"}).json()
-    assert r == {"status": "recorded", "delivered": False}
+    assert r == {"status": "recorded", "delivered": True}
     msgs = _get(env, f"/cases/{cid}").json()["messages"]
     desk = [m for m in msgs if m["sender"] == "desk"]
     assert len(desk) == 1 and "9876543210" not in (desk[0]["text"] or "")
