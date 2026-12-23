@@ -19,11 +19,12 @@ SELECT k.id, n.shipment_awb, s.brand, n.reason_code, n.attempt_no, k.state, k.ou
        (SELECT reason FROM handoffs h WHERE h.case_id = k.id AND h.closed_at IS NULL
          ORDER BY created_at DESC LIMIT 1) AS handoff_reason,
        (SELECT assigned_to FROM handoffs h WHERE h.case_id = k.id AND h.closed_at IS NULL
-         ORDER BY created_at DESC LIMIT 1) AS assigned_to
+         ORDER BY created_at DESC LIMIT 1) AS assigned_to,
+       EXISTS(SELECT 1 FROM opt_outs o WHERE o.case_id = k.id) AS opted_out
 FROM cases k JOIN ndr_events n ON n.ndr_id = k.ndr_id JOIN shipments s ON s.awb = n.shipment_awb
 """
 _COLS = ("case_id", "awb", "brand", "reason_code", "attempt_no", "state", "outcome", "language",
-         "created_at", "resolved_at", "last_at", "handoff_reason", "assigned_to")  # fmt: skip
+         "created_at", "resolved_at", "last_at", "handoff_reason", "assigned_to", "opted_out")  # fmt: skip
 
 
 def list_cases(conn: sqlite3.Connection, *, state: str | None = None, reason: str | None = None,
@@ -49,6 +50,7 @@ def list_cases(conn: sqlite3.Connection, *, state: str | None = None, reason: st
 
 def _case(row: Any) -> dict[str, Any]:
     case = dict(zip(_COLS, row, strict=True))
+    case["opted_out"] = bool(case["opted_out"])
     case["demo"] = str(case["awb"]).startswith("DEMO")  # a clearly labelled sample (see app.demo.tms)
     return case
 
@@ -124,6 +126,11 @@ def metrics(
         " FROM cases k JOIN ndr_events n ON n.ndr_id = k.ndr_id WHERE k.state <> 'new'"
         + ("" if include_demo else " AND n.shipment_awb NOT LIKE 'DEMO%'")
     ).fetchall()
+    opted_out = conn.execute(
+        "SELECT COUNT(*) FROM opt_outs o JOIN cases k ON k.id = o.case_id"
+        " JOIN ndr_events n ON n.ndr_id = k.ndr_id"
+        + ("" if include_demo else " WHERE n.shipment_awb NOT LIKE 'DEMO%'")
+    ).fetchone()[0]
     demo_cases = conn.execute("SELECT COUNT(*) FROM ndr_events WHERE shipment_awb LIKE 'DEMO%'").fetchone()[0]
     cost_inr = round(
         (conn.execute("SELECT COALESCE(SUM(cost_paise), 0) FROM llm_calls").fetchone()[0] or 0) / 100, 2
@@ -164,7 +171,7 @@ def metrics(
         "rescued_pct": round(100 * len(rescued) / contacted, 1) if contacted else None,
         "unconfirmed_outcomes": unconfirmed,
         "with_desk": sum(1 for r in rows if r[0] == "handoff"),
-        "opted_out": by_outcome.get("opt_out", 0),
+        "opted_out": opted_out,  # customers who sent STOP, counted apart: a booked rescue stays a rescue
         "rto": by_outcome.get("rto", 0),
         "minutes_to_resolve": {
             "median": round(median(times), 1) if times else None,

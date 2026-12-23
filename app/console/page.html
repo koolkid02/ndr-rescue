@@ -135,7 +135,7 @@ function drawMetrics(m) {
 function drawRows(cases) {
   $("rows").replaceChildren(...cases.map((c) => {
     const tr = el("tr", c.case_id === selected ? "sel" : ""); tr.onclick = () => { selected = c.case_id; drawDetail(c.case_id); refresh(); };
-    const st = el("span", "pill " + c.state, c.state + (c.assigned_to ? " · " + c.assigned_to : ""));
+    const st = el("span", "pill " + c.state, c.state + (c.assigned_to ? " · " + c.assigned_to : "") + (c.opted_out ? " · opted out" : ""));
     const cells = [c.awb, c.demo ? "DEMO · " + c.brand : c.brand, c.reason_code, st, c.outcome || "", c.language || "", when(c.last_at || c.created_at)];
     for (const v of cells) { const td = el("td"); v instanceof Node ? td.append(v) : (td.textContent = v); tr.append(td); }
     return tr;
@@ -145,6 +145,7 @@ async function drawDetail(id, quiet) {
   let d; try { d = await api("/cases/" + id); } catch (e) { if (!quiet) $("detail").textContent = e.message; return; }
   const box = $("detail"), c = d.case, keep = box.querySelector("textarea")?.value || "";
   const head = el("h2", "", (c.demo ? "[DEMO SAMPLE] " : "") + c.awb + " · " + c.reason_code + " · " + c.state);
+  const optBanner = c.opted_out ? el("div", "pill handoff", "Customer opted out") : el("span");
   const link = el("div", "hint", "Customer chat link (private, send it only to the customer): ");
   const a = el("a", "", location.origin + c.chat_link); a.href = c.chat_link; a.target = "_blank"; a.rel = "noopener"; link.append(a);
   const convo = el("div"); for (const m of d.messages) {
@@ -158,7 +159,8 @@ async function drawDetail(id, quiet) {
   take.disabled = !!held; take.onclick = async () => { try { await api("/cases/" + id + "/takeover", { method: "POST" }); drawDetail(id); refresh(); } catch (e) { alert(e.message); } };
   actions.append(take);
   const ta = el("textarea"); ta.placeholder = "Note or reply (masked before it is stored)"; ta.value = keep;
-  const send = el("button", "", "Record reply"); send.disabled = held !== mine;
+  const send = el("button", "", "Send reply"); send.disabled = held !== mine || c.opted_out;
+  if (c.opted_out) { ta.disabled = true; ta.placeholder = "Customer opted out: nothing can be sent to them"; }
   send.onclick = async () => { if (!ta.value.trim()) return; try { const r = await api("/cases/" + id + "/reply", { method: "POST", body: JSON.stringify({ text: ta.value }) }); ta.value = ""; $("status").textContent = r.status + (r.delivered ? " (shown in the customer's chat)" : ""); drawDetail(id); } catch (e) { alert(e.message); } };
   const out = el("select"); for (const o of ["reattempt", "address_update", "prepaid", "rto", "closed_politely", "no_reply"]) out.append(new Option(o, o));
   const inputs = {}; const fieldsRow = el("div", "row");
@@ -174,7 +176,7 @@ async function drawDetail(id, quiet) {
       $("status").textContent = r.tms === "confirmed" ? "Closed: " + r.outcome + " (TMS confirmed)" : "Closed, no TMS change (" + r.outcome + ")";
       drawDetail(id); refresh(); } catch (e) { alert(e.message); } };
   const closeRow = el("div", "row"); closeRow.append(out, close);
-  box.replaceChildren(head, link, el("div", "hint", "Closing as reattempt, address, prepaid or return writes to the TMS through the same safe writers (a checked day or address, an Idempotency-Key, a read-back). If the write cannot be confirmed the case is recorded as closed, no TMS change, and is not counted as a rescue."), convo,
+  box.replaceChildren(head, optBanner, link, el("div", "hint", "Closing as reattempt, address, prepaid or return writes to the TMS through the same safe writers (a checked day or address, an Idempotency-Key, a read-back). If the write cannot be confirmed the case is recorded as closed, no TMS change, and is not counted as a rescue."), convo,
     el("h2", "", "Timeline"), tl, el("h2", "", "Desk"), actions, ta, send, closeRow, fieldsRow);
 }
 $("connect").onclick = () => { store.set("token", $("token").value); store.set("desk", $("desk").value);

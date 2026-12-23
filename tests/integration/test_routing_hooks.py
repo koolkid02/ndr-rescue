@@ -129,10 +129,10 @@ def test_a_stop_after_a_confirmed_booking_is_marked_resolved() -> None:
     assert '"booked": true' in details and "NDRHOOK0001" in details and AWB in details
     conn = env.app.state.conn
     assert conn.execute("SELECT state, outcome, resolved_at IS NOT NULL FROM cases").fetchone() == (
-        "closed",
-        "opt_out",
+        "resolved",
+        "reattempt",
         1,
-    )
+    )  # the booking stays a rescue; the opt-out is counted apart
 
 
 def test_a_stop_before_any_booking_is_marked_unresolved() -> None:

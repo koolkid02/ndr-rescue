@@ -18,6 +18,7 @@ from app.agent.service import (
     CaseAlreadyClosed,
     ConversationNotFound,
     ConversationService,
+    CustomerOptedOut,
     DemoLimit,
     DeskCloseRefused,
     DeskFields,
@@ -116,6 +117,8 @@ def install(app: FastAPI, settings: Settings, service: ConversationService) -> N
             status = service.desk_reply(case_id, body.text, desk)
         except ConversationNotFound:
             raise HTTPException(404, "No such case.") from None
+        except CustomerOptedOut:
+            raise HTTPException(409, "Customer opted out. Nothing can be sent to them.") from None
         # "delivered" means it shows in the customer's chat page (their private link); no push channel yet
         return {"status": status, "delivered": status == "recorded"}
 

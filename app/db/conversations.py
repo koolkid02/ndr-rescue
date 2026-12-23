@@ -198,6 +198,29 @@ def opted_out(conn: sqlite3.Connection, phash: str) -> bool:
     return conn.execute("SELECT 1 FROM opt_outs WHERE phone_hash = ?", (phash,)).fetchone() is not None
 
 
+def case_opted_out(conn: sqlite3.Connection, case_id: str) -> bool:
+    """Whether this case's customer has opted out, from the database alone (works after a restart)."""
+    return (
+        conn.execute(
+            "SELECT 1 FROM opt_outs o WHERE o.case_id = ? OR o.phone_hash = ("
+            " SELECT c.phone_hash FROM cases k JOIN ndr_events n ON n.ndr_id = k.ndr_id"
+            " JOIN shipments s ON s.awb = n.shipment_awb JOIN pii_customers c ON c.id = s.customer_id"
+            " WHERE k.id = ?)",
+            (case_id, case_id),
+        ).fetchone()
+        is not None
+    )
+
+
+_RESCUES = ("reattempt", "address_update", "prepaid")
+
+
+def keeps_rescue(conn: sqlite3.Connection, case_id: str) -> bool:
+    """A rescue was recorded and a TMS write behind it succeeded: a later STOP must not erase it."""
+    row = conn.execute("SELECT outcome FROM cases WHERE id = ?", (case_id,)).fetchone()
+    return bool(row and row[0] in _RESCUES)
+
+
 def add_opt_out(conn: sqlite3.Connection, phash: str, case_id: str, now: datetime) -> None:
     conn.execute("INSERT OR IGNORE INTO opt_outs VALUES (?, ?, ?)", (phash, case_id, _iso(now)))
     conn.commit()

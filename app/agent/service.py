@@ -64,6 +64,10 @@ class DemoLimit(Exception):
     pass
 
 
+class CustomerOptedOut(Exception):
+    """The customer sent STOP: nothing may be sent to them, by the agent or the desk."""
+
+
 class CaseAlreadyClosed(Exception):
     pass
 
@@ -303,10 +307,15 @@ class ConversationService:
             return True
 
     def desk_reply(self, case_id: str, text: str, desk: str) -> str:
-        """Record a desk message (masked, like every message). Returns "recorded" or "blocked"."""
+        """Record a desk message (masked, like every message) and push it to the customer's channel. Returns
+        "recorded" or "blocked". Refused for an opted-out customer, checked here inside the conversation lock
+        right before anything is stored or sent, so a STOP being handled at the same moment wins."""
         with self._lock_for(case_id):
             if not self._case_exists(case_id):
                 raise ConversationNotFound
+            conv = self._rt.conversations.get(case_id)
+            if (conv is not None and conv.stage == "opted_out") or db.case_opted_out(self._rt.conn, case_id):
+                raise CustomerOptedOut
             name = db.customer_name(self._rt.conn, case_id)
             try:
                 masked: str | None = str(mask_turn([text], name).messages[0].text)
@@ -315,12 +324,12 @@ class ConversationService:
                 masked, reason = None, e.rule_id
             db.add_desk_message(self._rt.conn, case_id, masked, reason, self._rt.clock(), raw=text)
             self._desk_audit(case_id, "reply", {"by": desk, "blocked": masked is None})
-        if masked is not None and self.on_desk_reply is not None:
-            try:
-                self.on_desk_reply(case_id, text)  # a chat channel (WhatsApp) pushes it to the customer
-            except Exception as e:  # the reply is recorded either way
-                log.error("desk reply push failed: %s (case %s)", type(e).__name__, case_id)
-        return "recorded" if masked is not None else "blocked"
+            if masked is not None and self.on_desk_reply is not None:
+                try:
+                    self.on_desk_reply(case_id, text)  # a chat channel (WhatsApp) pushes it to the customer
+                except Exception as e:  # the reply is recorded either way
+                    log.error("desk reply push failed: %s (case %s)", type(e).__name__, case_id)
+            return "recorded" if masked is not None else "blocked"
 
     def desk_close(
         self, case_id: str, outcome: str, desk: str, fields: DeskFields | None = None

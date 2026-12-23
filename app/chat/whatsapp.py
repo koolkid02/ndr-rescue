@@ -125,7 +125,9 @@ class WhatsAppChannel:
 
     def push_desk_reply(self, case_id: str, text: str) -> None:
         phone = db.channel_phone(self._service.conn, case_id)
-        if phone:
+        if phone and not db.case_opted_out(
+            self._service.conn, case_id
+        ):  # checked again, right before sending
             self._send(phone, [text], case_id)
 
     # ------------------------------------------------------------------ inbound

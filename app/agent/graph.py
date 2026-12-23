@@ -397,7 +397,10 @@ def build_graph(rt: Runtime) -> Any:
             db.add_agent_message(rt.conn, conv.case_id, template, conv.language, rt.clock(), rendered=shown)
             texts.append(shown)
         if conv.language:
-            db.set_case(rt.conn, conv.case_id, _case_state(conv), language=conv.language)
+            kept = conv.stage == "opted_out" and db.keeps_rescue(rt.conn, conv.case_id)
+            db.set_case(  # a confirmed rescue stays resolved after a later STOP
+                rt.conn, conv.case_id, "resolved" if kept else _case_state(conv), language=conv.language
+            )
         audit(conv, state, "reply", "sent" if texts else "silent", {"count": len(texts)})
         return {"replies": texts}
 
@@ -530,6 +533,15 @@ def _booked(rt: Runtime, conv: Conversation) -> None:
     db.set_case(rt.conn, conv.case_id, "resolved", outcome=outcome, resolved_at=rt.clock())
 
 
+def close_opted_out(rt: Runtime, conv: Conversation, resolved_at: datetime | None) -> None:
+    """The customer opted out. A booking, address fix or prepaid switch already confirmed stays a rescue and
+    the case stays resolved (the opt-out is counted apart, from the opt-out table); else closed as opt_out."""
+    if db.keeps_rescue(rt.conn, conv.case_id):
+        db.set_case(rt.conn, conv.case_id, "resolved", resolved_at=resolved_at)
+    else:
+        db.set_case(rt.conn, conv.case_id, "closed", outcome="opt_out", resolved_at=resolved_at)
+
+
 def perform_opt_out(
     rt: Runtime, conv: Conversation, trace_id: str, *, via: str
 ) -> list[tuple[str, dict[str, str]]]:
@@ -540,7 +552,7 @@ def perform_opt_out(
     resolved = conv.booked is not None
     db.add_opt_out(rt.conn, conv.phone_hash, conv.case_id, now)  # before any TMS call: it cannot fail us
     conv.stage, conv.proposal, conv.pending = "opted_out", None, None
-    db.set_case(rt.conn, conv.case_id, "closed", outcome="opt_out", resolved_at=now if resolved else None)
+    close_opted_out(rt, conv, now if resolved else None)
     tms: str
     try:
         tms = conv.optout.opt_out(conv.case_id, conv.ndr_id, conv.awb).status
@@ -681,7 +693,7 @@ def _write(
             rt.conn, conv.phone_hash, conv.case_id, rt.clock()
         )  # the TMS says STOP: never message again
         conv.stage = "opted_out"
-        db.set_case(rt.conn, conv.case_id, "closed", outcome="opt_out")
+        close_opted_out(rt, conv, None)
         db.audit(rt.conn, conv.case_id, state["trace_id"], "close", "tms_opted_out",
                  {"ndr_id": conv.ndr_id, "awb": conv.awb}, rt.clock())  # fmt: skip
         return []

@@ -355,3 +355,10 @@ The pin cuts bad pincodes and typing, so the loop guard rarely fires; it does no
   location pin: dropped (the coordinates are not stored or logged), and the customer is asked to type the address.
 - The eval hooks are untouched and never send through WhatsApp. Open: Twilio's sandbox needs each tester to send its
   join code first; the number format is whatever Twilio sends (`whatsapp:+91...`).
+
+## D25. Opted-out customers and kept rescues (2026-12-23)
+- A desk reply is refused (409, "Customer opted out") when the customer has sent STOP, on every channel. The check
+  runs inside the conversation lock, right before the reply is stored or sent, so a STOP being handled at the same
+  moment wins; the WhatsApp push checks again. The console marks the case "Customer opted out" and disables the box.
+- A rescue that was confirmed (a succeeded TMS write) stays a rescue and the case stays resolved if the customer sends
+  STOP afterwards. Opted out is counted separately, from the opt-out table (customers, not outcomes).
