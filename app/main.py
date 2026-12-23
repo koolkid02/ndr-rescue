@@ -11,6 +11,7 @@ from fastapi import FastAPI
 
 from app.agent.service import ConversationService
 from app.chat import eval_hooks
+from app.chat import web as web_chat
 from app.config import Settings
 from app.console import router as console
 from app.db.migrate import apply_migrations, connect
@@ -93,6 +94,7 @@ def create_app(
 
     eval_hooks.install(app, settings, service)
     console.install(app, settings, service)
+    web_chat.install(app, service)
     return app
 
 

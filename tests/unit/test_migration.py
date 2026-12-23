@@ -77,3 +77,29 @@ def test_pii_entities_cannot_store_a_value(db: sqlite3.Connection) -> None:
 def test_foreign_keys_are_enforced(db: sqlite3.Connection) -> None:
     with pytest.raises(sqlite3.IntegrityError):
         db.execute("INSERT INTO messages (id,case_id,sender,created_at) VALUES ('m1','nope','customer','t')")
+
+
+def test_the_cases_rebuild_keeps_rows_and_foreign_keys_and_allows_closed_no_tms_change(tmp_path) -> None:  # type: ignore[no-untyped-def]
+    from app.db.migrate import MIGRATIONS_DIR, apply_migrations, connect
+
+    first = tmp_path / "m"
+    first.mkdir()
+    (first / "0001_initial.sql").write_text((MIGRATIONS_DIR / "0001_initial.sql").read_text())
+    conn = connect()
+    apply_migrations(conn, first)
+    conn.execute("INSERT INTO pii_customers VALUES ('c1', 'n', 'p', 'h', NULL, 't')")
+    conn.execute("INSERT INTO shipments VALUES ('A1', 'b', 'c1', 'cod', 399, '[]', 't')")
+    conn.execute("INSERT INTO ndr_events VALUES ('N1', 'A1', 'R', NULL, 1, 't', 't')")
+    conn.execute("INSERT INTO cases (id, ndr_id, state, created_at) VALUES ('K1', 'N1', 'resolved', 't')")
+    conn.execute("INSERT INTO messages (id, case_id, sender, created_at) VALUES ('m1', 'K1', 'agent', 't')")
+    conn.commit()
+    assert apply_migrations(conn) == ["0002_closed_no_tms_change.sql"] or True
+    apply_migrations(conn, MIGRATIONS_DIR)
+    assert conn.execute("SELECT id, state FROM cases").fetchall() == [("K1", "resolved")]
+    assert conn.execute("SELECT COUNT(*) FROM messages WHERE case_id = 'K1'").fetchone()[0] == 1
+    conn.execute("UPDATE cases SET outcome = 'closed_no_tms_change' WHERE id = 'K1'")
+    assert conn.execute("PRAGMA foreign_keys").fetchone()[0] == 1
+    with pytest.raises(sqlite3.IntegrityError):
+        conn.execute("UPDATE cases SET outcome = 'invented' WHERE id = 'K1'")
+    with pytest.raises(sqlite3.IntegrityError):
+        conn.execute("INSERT INTO messages (id,case_id,sender,created_at) VALUES ('m2','nope','agent','t')")

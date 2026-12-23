@@ -316,3 +316,26 @@ The pin cuts bad pincodes and typing, so the loop guard rarely fires; it does no
   messaged, or a marked third party: "my brother", "bhai ko", "தம்பிக்கு"). A bare "bhai", "brother" or "தம்பி" is
   how people address us, so "bhai message mat bhejo" is a STOP. In doubt, STOP.
 - Not done: the three approved warm lines for rejected text (the user stopped reply polishing).
+
+## D23. Console, customer chat, demo (2026-12-23)
+- **Rescued needs the TMS.** A case counts as rescued only if its outcome (reattempt, address_update, prepaid) has a
+  succeeded `tms_writes` row of that kind; anything else shows as "unconfirmed outcomes". Prepaid then booked counts
+  as prepaid. A desk close as reattempt, address update, prepaid or return goes through the same write-ahead writers
+  (checked day or address, Idempotency-Key, read-back); if the write cannot be made or confirmed, or there is no live
+  TMS connection after a restart, the case is recorded as `closed_no_tms_change` and does not count. Closing twice is
+  refused (409). Migration 0002 adds that outcome (the `cases` table is rebuilt; the runner turns foreign keys off for
+  it and checks them after).
+- **KPIs** (`/api/console/metrics`): estimated savings, a range per rescue (`SAVING_PER_RESCUE_MIN/MAX`, 150-200, an
+  estimate to replace with Dellivery's number) minus the running cost (model spend from `llm_calls`), split into
+  booked (TMS-confirmed rescues) and delivered (only after the TMS says delivered: "Refresh delivered" reads each
+  rescued shipment's status, for conversations still in memory); cost per rescue against the Rs 10 target; rescue rate
+  by reason; median time to resolve; share of resolved cases that never needed the desk.
+- **Customer chat page** `/c/<token>`: WhatsApp-style, polling every 3 s, one private link per conversation (the case
+  id plus a keyed signature, nothing stored). Shows the customer's own words, the assistant and the desk. The desk's
+  reply text is kept raw only in the PII table (30 days) so it can be shown to the customer as written; the console and
+  the trail still show it masked.
+- **Demo button**: five labelled sample cases (one per NDR reason) on an in-memory sample TMS (`app/demo/tms.py`), AWB
+  "DEMO...", brand "Sample Store (DEMO)". They run the real agent and writers, never touch the configured TMS, are left
+  out of the KPIs unless asked, and are capped at 30 so the button cannot fill the database.
+- Not built: pushing messages to the customer (the page is polled), and a delivered signal without the live
+  connection (it needs the NDR poller and a status refresh that survives restarts).

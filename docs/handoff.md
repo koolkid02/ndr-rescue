@@ -117,6 +117,10 @@ Eval rerun with the model is still to be done by the user (`!`, needs the key).
 `app/agent/reply_policy.py`, the policy applied in the graph's reply node, `evals/sample_chats.py` (20 chats, `--model
 stub|gemini`), `evals/heldout_eval.py`. The user runs the eval and the Gemini chats (needs the key).
 
+## Console and chat (branch console-chat, merged)
+Rescue integrity, KPIs, desk close through the writers, the customer chat page and the demo button: see D23.
+The Twilio WhatsApp sandbox adapter is the next branch (spec in the conversation, not started).
+
 ## Next session, in order
 1. Push `main` (user has not asked yet) and decide whether to rewrite the two early commits that carry the
    co-author trailer (needs a force-push; ask first).

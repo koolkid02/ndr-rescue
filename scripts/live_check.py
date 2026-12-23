@@ -20,14 +20,42 @@ import time
 import urllib.error
 import urllib.request
 from datetime import datetime, timedelta, timezone
+from email.utils import parsedate_to_datetime
 from typing import Any, NamedTuple
 
 IST = timezone(timedelta(hours=5, minutes=30))
 TIMEOUT = 40  # the first request after a free-plan sleep can take about a minute
 
 
+READ_ATTEMPTS = 5  # a TMS read is tried this many times on a 5xx or 429
+MAX_WAIT = 60.0  # never wait longer than this for one retry, whatever Retry-After says
+
+
 class Failure(Exception):
     pass
+
+
+class HttpFailure(Failure):
+    """An HTTP error answer: the code, and the seconds the server asked us to wait (Retry-After)."""
+
+    def __init__(self, message: str, code: int, retry_after: float = 0.0) -> None:
+        super().__init__(message)
+        self.code, self.retry_after = code, retry_after
+
+
+def retry_after_seconds(value: str | None, now: float | None = None) -> float:
+    """Retry-After as seconds: a number, or an HTTP date. Anything else is 0 (no hint)."""
+    if not value:
+        return 0.0
+    try:
+        return max(0.0, float(value))
+    except ValueError:
+        pass
+    try:
+        when = parsedate_to_datetime(value).timestamp()
+    except (TypeError, ValueError):
+        return 0.0
+    return max(0.0, when - (time.time() if now is None else now))
 
 
 class Result(NamedTuple):
@@ -44,6 +72,8 @@ class Run:
             key,
             pincode,
         )
+        self.sleep: Any = time.sleep
+        self.read_retries = 0  # how many times a TMS read had to be tried again (shown in the output)
 
     # -------------------------------------------------------------- plumbing
     def scrub(self, text: str) -> str:
@@ -59,14 +89,33 @@ class Run:
             with urllib.request.urlopen(req, timeout=TIMEOUT) as r:  # noqa: S310
                 return json.loads(r.read())
         except urllib.error.HTTPError as e:
-            raise Failure(f"HTTP {e.code} from {self.scrub(url.split('?')[0])}") from None
+            raise HttpFailure(
+                f"HTTP {e.code} from {self.scrub(url.split('?')[0])}",
+                e.code,
+                retry_after_seconds(e.headers.get("Retry-After") if e.headers else None),
+            ) from None
         except (urllib.error.URLError, TimeoutError, ValueError) as e:
             raise Failure(f"{type(e).__name__} calling {self.scrub(url.split('?')[0])}") from None
 
+    def _read(self, url: str, headers: dict[str, str]) -> Any:
+        """A TMS read, tried again on a 5xx or 429 so a sandbox hiccup does not look like a bot failure.
+        It waits for Retry-After (at most MAX_WAIT), else 1, 2, 4, 8 s. Other errors are not retried."""
+        for attempt in range(1, READ_ATTEMPTS + 1):
+            try:
+                return self._call(url, headers=headers)
+            except HttpFailure as e:
+                if not (e.code == 429 or 500 <= e.code < 600):
+                    raise
+                if attempt == READ_ATTEMPTS:
+                    raise Failure(
+                        f"TMS read failed: HTTP {e.code} after {attempt} tries (the sandbox, not the bot)"
+                    ) from None
+                self.read_retries += 1
+                self.sleep(min(e.retry_after or min(2.0 ** (attempt - 1), 8.0), MAX_WAIT))
+        raise AssertionError("unreachable")  # pragma: no cover
+
     def shipment(self, awb: str) -> dict[str, Any]:
-        out = self._call(
-            f"{self.tms_base}/v1/shipments/{awb}", headers={"Authorization": f"Bearer {self.key}"}
-        )
+        out = self._read(f"{self.tms_base}/v1/shipments/{awb}", {"Authorization": f"Bearer {self.key}"})
         if not isinstance(out, dict):
             raise Failure("unexpected shipment shape")
         return out
@@ -201,6 +250,8 @@ def main(argv: list[str] | None = None) -> int:
             results.append(Result(name, False, f"script error: {type(e).__name__}"))
     for r in results:
         print(f"{'PASS' if r.ok else 'FAIL'}  {r.name:<11} {r.detail}")
+    if run.read_retries:
+        print(f"note: {run.read_retries} TMS read(s) were retried after a 5xx or 429")
     return 0 if all(r.ok for r in results) else 1
 
 

@@ -11,15 +11,18 @@ import threading
 import time
 import uuid
 from collections.abc import Callable
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from typing import Any
 
 from app.agent.address_flow import DEFAULT_NEEDS, needs_from_remark
 from app.agent.conversation import Conversation
 from app.agent.graph import Runtime, TurnState, build_graph, compose, handoff, perform_opt_out, settle
+from app.agent.ports import PincodeStatus
 from app.agent.resolve.intent import detect_opt_out
+from app.agent.rules import RuleViolation, validate_reattempt
 from app.config import Settings
 from app.db import conversations as db
+from app.demo.tms import DEMO_KEY, DemoTms
 from app.llm.intent import IntentClassifier
 from app.messages.templates import render
 from app.privacy.masker import mask_turn
@@ -48,6 +51,34 @@ _KNOWN_LANGS = ("en", "hinglish", "hi", "ta", "te", "kn")
 
 class NdrNotFound(Exception):
     """The TMS has no open NDR for that AWB."""
+
+
+DESK_ACTIONS = ("reattempt", "address_update", "prepaid", "rto")
+
+
+MAX_DEMO_CASES = 30
+
+
+class DemoLimit(Exception):
+    pass
+
+
+class CaseAlreadyClosed(Exception):
+    pass
+
+
+class DeskCloseRefused(Exception):
+    """The desk's input breaks a rule (no day, a Sunday, a bad pincode): nothing was written."""
+
+
+@dataclasses.dataclass(frozen=True)
+class DeskFields:
+    day: date | None = None
+    slot: str | None = None
+    line1: str | None = None
+    landmark: str | None = None
+    city: str | None = None
+    pincode: str | None = None
 
 
 class ConversationNotFound(Exception):
@@ -82,6 +113,7 @@ class ConversationService:
             free_replies=settings.free_replies,
         )
         self._graph = build_graph(self._rt)
+        self._demo = DemoTms(self._rt.today)
         self._by_ndr: dict[str, str] = {}
 
     def _lock_for(self, case_id: str) -> Any:
@@ -90,8 +122,24 @@ class ConversationService:
 
     def _client_for(self, api_key: str) -> HttpTmsClient:
         with self._lock:
-            limiter = self._limiters.setdefault(api_key, RateLimiter(sleep=self._sleep))
-        return HttpTmsClient(self._transport_factory(), api_key, limiter=limiter, sleep=self._sleep)
+            limiter = self._limiters.setdefault(
+                api_key,
+                RateLimiter(10**9, sleep=self._sleep)
+                if api_key == DEMO_KEY
+                else RateLimiter(sleep=self._sleep),
+            )  # the sample TMS is in memory: the 30-a-minute sandbox limit does not apply to it
+        transport = self._demo if api_key == DEMO_KEY else self._transport_factory()  # samples never leave
+        return HttpTmsClient(transport, api_key, limiter=limiter, sleep=self._sleep)
+
+    def create_demo_cases(self) -> list[dict[str, str]]:
+        """Five clearly labelled sample cases (one per NDR reason) on the in-memory sample TMS."""
+        if self._demo.count() + 5 > MAX_DEMO_CASES:
+            raise DemoLimit
+        out = []
+        for awb in self._demo.seed():
+            case_id, _texts = self.start(awb, DEMO_KEY)
+            out.append({"case_id": case_id, "awb": awb, "chat_link": f"/c/{self.chat_token(case_id)}"})
+        return out
 
     # ------------------------------------------------------------------ first message
 
@@ -239,34 +287,115 @@ class ConversationService:
                 reason = None
             except GuardBlocked as e:
                 masked, reason = None, e.rule_id
-            db.add_desk_message(self._rt.conn, case_id, masked, reason, self._rt.clock())
+            db.add_desk_message(self._rt.conn, case_id, masked, reason, self._rt.clock(), raw=text)
             self._desk_audit(case_id, "reply", {"by": desk, "blocked": masked is None})
             return "recorded" if masked is not None else "blocked"
 
-    def desk_close(self, case_id: str, outcome: str, desk: str) -> None:
-        """The desk ends the case. It has done any TMS action itself; we only record the result."""
+    def desk_close(
+        self, case_id: str, outcome: str, desk: str, fields: DeskFields | None = None
+    ) -> tuple[str, str]:
+        """The desk ends the case. A TMS action (re-attempt, address, prepaid, return) goes through the same
+        write-ahead writers as the agent's own, so it has an Idempotency-Key and is read back; the case is
+        then resolved with that outcome. If the write cannot be made or is not confirmed (no live connection
+        after a restart, the TMS refused, the answer was lost) the case is recorded as "closed, no TMS
+        change" and counts as no rescue. Returns (the outcome recorded, "confirmed" or "none")."""
+        fields = fields or DeskFields()
         with self._lock_for(case_id):
             if not self._case_exists(case_id):
                 raise ConversationNotFound
+            state = self._rt.conn.execute("SELECT state FROM cases WHERE id = ?", (case_id,)).fetchone()[0]
+            if state in ("resolved", "closed"):
+                raise CaseAlreadyClosed
             now = self._rt.clock()
-            done = outcome in (
-                "reattempt",
-                "address_update",
-                "prepaid",
-                "rto",
-            )  # a finished return is resolved too
-            db.set_case(self._rt.conn, case_id, "resolved" if done else "closed", outcome=outcome,
+            conv = self._rt.conversations.get(case_id)
+            final, tms = outcome, "none"
+            if outcome in DESK_ACTIONS:
+                self._check_desk_fields(conv, outcome, fields)  # refused (422) before anything is written
+                if conv is not None and conv.stage != "opted_out" and self._desk_write(conv, outcome, fields):
+                    tms = "confirmed"
+                else:
+                    final = "closed_no_tms_change"
+            done = tms == "confirmed"  # a confirmed return is resolved too
+            db.set_case(self._rt.conn, case_id, "resolved" if done else "closed", outcome=final,
                         resolved_at=now if done else None)  # fmt: skip
             db.close_handoffs(self._rt.conn, case_id, now)
-            conv = self._rt.conversations.get(case_id)
             if conv is not None and conv.stage != "opted_out":
                 conv.stage = "handoff"  # the agent stays silent
             db.audit(
-                self._rt.conn,
-                case_id,
-                str(uuid.uuid4()),
-                "desk",
-                "close",
-                {"by": desk, "outcome": outcome},
-                now,
-            )
+                self._rt.conn, case_id, str(uuid.uuid4()), "desk", "close",
+                {"by": desk, "outcome": final, "asked": outcome, "tms": tms}, now,
+            )  # fmt: skip
+        return final, tms
+
+    def _check_desk_fields(self, conv: Conversation | None, outcome: str, f: DeskFields) -> None:
+        if outcome == "reattempt":
+            if f.day is None or f.slot is None:
+                raise DeskCloseRefused("day_and_slot_needed")
+            try:
+                validate_reattempt(f.day, f.slot, self._rt.today(), self._rt.clock(), self._rt.cutoffs)
+            except RuleViolation as e:
+                raise DeskCloseRefused(str(e)) from None
+        if outcome == "address_update":
+            if not f.line1 or not (f.pincode and f.pincode.isdigit() and len(f.pincode) == 6):
+                raise DeskCloseRefused("address_needs_line1_and_6_digit_pincode")
+            if conv is not None and conv.client.check(f.pincode) is not PincodeStatus.SERVICEABLE:
+                raise DeskCloseRefused("pincode_not_serviceable")
+
+    def _desk_write(self, conv: Conversation, outcome: str, f: DeskFields) -> bool:
+        """Run one write through the conversation's own writer. True only if the TMS confirmed it."""
+        try:
+            if outcome == "reattempt":
+                assert f.day is not None and f.slot is not None
+                out = conv.writer.reschedule(conv.case_id, conv.ndr_id, conv.awb, f.day, f.slot)
+            elif outcome == "prepaid":
+                out = conv.pay_writer.switch(conv.case_id, conv.ndr_id, conv.awb)
+            elif outcome == "rto":
+                out = conv.rto_writer.mark(conv.case_id, conv.ndr_id, conv.awb, "desk_closed")
+            else:
+                parts = {"line1": f.line1, "landmark": f.landmark, "city": f.city, "pincode": f.pincode}
+                row = db.save_typed_address(self._rt.conn, conv.awb, parts, self._rt.clock())
+                out = conv.addr_writer.update(conv.case_id, conv.ndr_id, conv.awb, row.id)
+                if out.status != "succeeded":
+                    db.discard_typed_address(self._rt.conn, conv.awb)
+        except TmsError:
+            return False
+        return out.status == "succeeded"
+
+    # ------------------------------------------------------------------ the customer's own chat link
+
+    def chat_token(self, case_id: str) -> str:
+        """A private link token for one conversation: the case id and a keyed signature. Not stored; only
+        someone given the link can open the chat, and nothing in it can be guessed from the case id."""
+        sig = hmac.new(self._pkey.encode(), f"chat:{case_id}".encode(), hashlib.sha256).hexdigest()[:32]
+        return f"{case_id}.{sig}"
+
+    def case_for_token(self, token: str) -> str | None:
+        case_id, _, _sig = token.partition(".")
+        if not case_id or not hmac.compare_digest(token, self.chat_token(case_id)):
+            return None
+        return case_id if self._case_exists(case_id) else None
+
+    def chat_thread(self, case_id: str) -> list[dict[str, str]]:
+        return db.chat_thread(self._rt.conn, case_id)
+
+    def refresh_delivery(self) -> dict[str, int]:
+        """Ask the TMS whether each rescued case's shipment was delivered (needs the live connection, so only
+        for conversations still in memory) and record it. Returns how many were checked and delivered."""
+        rows = self._rt.conn.execute(
+            "SELECT id FROM cases WHERE outcome IN ('reattempt', 'address_update', 'prepaid')"
+            " AND delivered_at IS NULL"
+        ).fetchall()
+        checked = found = 0
+        for (cid,) in rows:
+            conv = self._rt.conversations.get(cid)
+            if conv is None:
+                continue
+            try:
+                status = conv.client.get_shipment(conv.awb).status
+            except TmsError:
+                continue
+            checked += 1
+            if status.upper() == "DELIVERED":
+                db.set_delivered(self._rt.conn, cid, self._rt.clock())
+                found += 1
+        return {"checked": checked, "delivered": found}

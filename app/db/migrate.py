@@ -87,7 +87,17 @@ def apply_migrations(conn: sqlite3.Connection, directory: Path = MIGRATIONS_DIR)
     for path in sorted(directory.glob("*.sql")):
         if path.name in done:
             continue
-        conn.executescript(f"BEGIN;\n{path.read_text()}\nCOMMIT;")
+        conn.commit()
+        conn.execute(
+            "PRAGMA foreign_keys = OFF"
+        )  # a table rebuild needs this; it cannot change inside a transaction
+        try:
+            conn.executescript(f"BEGIN;\n{path.read_text()}\nCOMMIT;")
+            broken = conn.execute("PRAGMA foreign_key_check").fetchall()
+        finally:
+            conn.execute("PRAGMA foreign_keys = ON")
+        if broken:
+            raise RuntimeError(f"migration {path.name} left broken foreign keys")
         conn.execute(
             "INSERT INTO schema_migrations VALUES (?, datetime('now'))",
             (path.name,),
