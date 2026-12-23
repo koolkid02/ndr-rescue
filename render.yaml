@@ -28,6 +28,14 @@ services:
         sync: false            # a dashboard secret: Render asks for it when the Blueprint is created
       - key: LLM_TIMEOUT_SECONDS
         value: "8"             # a total, including the one 503 retry; 6 s scored 94.6%, 8 s scored 98.2%
+      - key: TWILIO_ACCOUNT_SID
+        sync: false            # WhatsApp sandbox adapter: off unless all four are set in the dashboard
+      - key: TWILIO_AUTH_TOKEN
+        sync: false
+      - key: TWILIO_WHATSAPP_FROM
+        sync: false
+      - key: TWILIO_WEBHOOK_URL
+        sync: false
       - key: FREE_REPLIES
         value: "false"
       - key: LLM_MAX_RPM

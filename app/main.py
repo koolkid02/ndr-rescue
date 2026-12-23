@@ -10,7 +10,7 @@ from datetime import UTC, datetime
 from fastapi import FastAPI
 
 from app.agent.service import ConversationService
-from app.chat import eval_hooks
+from app.chat import eval_hooks, whatsapp
 from app.chat import web as web_chat
 from app.config import Settings
 from app.console import router as console
@@ -56,6 +56,7 @@ def create_app(
     clock: Callable[[], datetime] = lambda: datetime.now(UTC),
     sleep: Callable[[float], None] = time.sleep,
     classifier: IntentClassifier | None = None,
+    whatsapp_sender: whatsapp.Sender | None = None,
 ) -> FastAPI:
     settings = settings or Settings.from_env()
     conn = connect(settings.db_path, shared=True)
@@ -95,6 +96,7 @@ def create_app(
     eval_hooks.install(app, settings, service)
     console.install(app, settings, service)
     web_chat.install(app, service)
+    whatsapp.install(app, settings, service, whatsapp_sender)
     return app
 
 

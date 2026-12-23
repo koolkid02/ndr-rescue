@@ -105,11 +105,13 @@ def customer_name(conn: sqlite3.Connection, case_id: str) -> str | None:
 
 
 def add_customer_message(conn: sqlite3.Connection, case_id: str, raw: str, retention_days: int,
-                         now: datetime) -> str:  # fmt: skip
+                         now: datetime, provider_message_id: str | None = None) -> str:  # fmt: skip
+    """Raises sqlite3.IntegrityError if `provider_message_id` was already stored (a duplicate delivery)."""
     mid = str(uuid.uuid4())
     conn.execute(
-        "INSERT INTO messages (id, case_id, sender, turn_id, created_at) VALUES (?, ?, 'customer', ?, ?)",
-        (mid, case_id, str(uuid.uuid4()), _iso(now)),
+        "INSERT INTO messages (id, case_id, sender, provider_message_id, turn_id, created_at)"
+        " VALUES (?, ?, 'customer', ?, ?, ?)",
+        (mid, case_id, provider_message_id, str(uuid.uuid4()), _iso(now)),
     )
     conn.execute(
         "INSERT INTO pii_messages VALUES (?, ?, ?)",
@@ -396,3 +398,28 @@ def set_delivered(conn: sqlite3.Connection, case_id: str, now: datetime) -> None
         "UPDATE cases SET delivered_at = ? WHERE id = ? AND delivered_at IS NULL", (_iso(now), case_id)
     )
     conn.commit()
+
+
+def link_channel(conn: sqlite3.Connection, phone: str, case_id: str, now: datetime) -> None:
+    conn.execute(
+        "INSERT INTO pii_channel_links VALUES (?, 'whatsapp', ?, ?)"
+        " ON CONFLICT(phone) DO UPDATE SET case_id = excluded.case_id, created_at = excluded.created_at",
+        (phone, case_id, _iso(now)),
+    )
+    conn.commit()
+
+
+def channel_count(conn: sqlite3.Connection) -> int:
+    return int(conn.execute("SELECT COUNT(*) FROM pii_channel_links").fetchone()[0])
+
+
+def channel_case(conn: sqlite3.Connection, phone: str) -> str | None:
+    row = conn.execute("SELECT case_id FROM pii_channel_links WHERE phone = ?", (phone,)).fetchone()
+    return str(row[0]) if row else None
+
+
+def channel_phone(conn: sqlite3.Connection, case_id: str) -> str | None:
+    row = conn.execute(
+        "SELECT phone FROM pii_channel_links WHERE case_id = ? ORDER BY created_at DESC LIMIT 1", (case_id,)
+    ).fetchone()
+    return str(row[0]) if row else None

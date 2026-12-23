@@ -33,6 +33,12 @@ class Settings:
     free_replies: bool = (
         False  # FREE_REPLIES: the model may write a whole reply (off: only a warm line + fixed question)
     )
+    twilio_account_sid: str = field(default="", repr=False)  # WhatsApp sandbox adapter: environment only
+    twilio_auth_token: str = field(default="", repr=False)
+    twilio_whatsapp_from: str = field(
+        default="", repr=False
+    )  # e.g. whatsapp:+14155238886 (the sandbox number)
+    twilio_webhook_url: str = ""  # the exact URL set in the Twilio console: part of what its signature covers
     llm_stop_confidence: float = 0.85  # the model's opt_out at or above this is a real STOP
     llm_breaker_after: int = 3  # consecutive failures before the model is skipped for a while
     llm_thinking_level: str | None = None  # opt-in, Gemini 3.x: minimal, low, medium or high
@@ -49,6 +55,18 @@ class Settings:
     slot_cutoff_morning: str = "08:00"
     slot_cutoff_afternoon: str = "11:00"
     slot_cutoff_evening: str = "15:00"
+
+    @property
+    def whatsapp_enabled(self) -> bool:
+        """Off unless all four are set: a signature needs the token and the URL."""
+        return all(
+            (
+                self.twilio_account_sid,
+                self.twilio_auth_token,
+                self.twilio_whatsapp_from,
+                self.twilio_webhook_url,
+            )
+        )
 
     def cutoffs(self) -> Cutoffs:
         return Cutoffs.parse(self.slot_cutoff_morning, self.slot_cutoff_afternoon, self.slot_cutoff_evening)
@@ -73,6 +91,10 @@ class Settings:
             saving_per_rescue_max=int(e.get("SAVING_PER_RESCUE_MAX", "200")),
             cost_target_per_rescue=float(e.get("COST_TARGET_PER_RESCUE", "10")),
             free_replies=e.get("FREE_REPLIES", "false").strip().lower() in ("1", "true", "yes", "on"),
+            twilio_account_sid=e.get("TWILIO_ACCOUNT_SID", ""),
+            twilio_auth_token=e.get("TWILIO_AUTH_TOKEN", ""),
+            twilio_whatsapp_from=e.get("TWILIO_WHATSAPP_FROM", ""),
+            twilio_webhook_url=e.get("TWILIO_WEBHOOK_URL", ""),
             llm_stop_confidence=float(e.get("LLM_STOP_CONFIDENCE", "0.85")),
             llm_breaker_after=int(e.get("LLM_BREAKER_AFTER", "3")),
             llm_thinking_level=(e.get("LLM_THINKING_LEVEL") or "").lower() or None,

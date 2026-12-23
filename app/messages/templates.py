@@ -211,6 +211,18 @@ T: Final[dict[str, dict[str, str]]] = {
         "hi": "आपको जो परेशानी हुई उसके लिए क्षमा कीजिए, मैं आपकी नाराज़गी समझता हूँ।",
         "ta": "உங்களுக்கு ஏற்பட்ட சிரமத்திற்கு வருந்துகிறேன், உங்கள் கோபம் புரிகிறது.",
     },
+    "type_please": {
+        "en": "Sorry, I can't play voice notes or open files here. Please type your message.",
+        "hinglish": "Maaf kijiye, main yahan voice note ya file nahi khol sakta. Kripya apna message type karke bhejiye.",
+        "hi": "माफ़ कीजिए, मैं यहाँ वॉइस नोट या फ़ाइल नहीं खोल सकता। कृपया अपना संदेश टाइप करके भेजिए।",
+        "ta": "மன்னிக்கவும், இங்கே குரல் செய்தி அல்லது கோப்புகளை என்னால் திறக்க முடியாது. தயவுசெய்து உங்கள் செய்தியை தட்டச்சு செய்து அனுப்புங்கள்.",
+    },
+    "type_address": {
+        "en": "Thanks for the location. I can't use a pin here, so please type the delivery address instead: house number, landmark and pincode.",
+        "hinglish": "Location ke liye shukriya. Main yahan pin use nahi kar sakta, kripya delivery address type karke bhejiye: ghar ka number, landmark aur pincode.",
+        "hi": "लोकेशन के लिए धन्यवाद। मैं यहाँ पिन का उपयोग नहीं कर सकता, कृपया डिलीवरी का पता टाइप करके भेजिए: मकान नंबर, लैंडमार्क और पिनकोड।",
+        "ta": "இருப்பிடத்திற்கு நன்றி. இங்கே பின்னைப் பயன்படுத்த முடியாது, தயவுசெய்து டெலிவரி முகவரியை தட்டச்சு செய்யுங்கள்: வீட்டு எண், அடையாளம் மற்றும் பின்கோடு.",
+    },
     "clarify": {
         "en": "Sorry, I did not understand. Which day and time slot (morning, afternoon or evening) would you like?",
         "hinglish": "Maaf kijiye, main samajh nahi paya. Kaunsa din aur slot (subah, dopahar ya shaam) chahiye?",
