@@ -524,7 +524,10 @@ def _booked(rt: Runtime, conv: Conversation) -> None:
     conv.booked, conv.pending, conv.proposal = conv.pending, None, None
     conv.partial_day = conv.partial_slot = None
     conv.stage = "booked"
-    db.set_case(rt.conn, conv.case_id, "resolved", outcome="reattempt", resolved_at=rt.clock())
+    outcome = (
+        "prepaid" if conv.prepaid_done else "reattempt"
+    )  # prepaid, then booked: the rescue is the prepaid
+    db.set_case(rt.conn, conv.case_id, "resolved", outcome=outcome, resolved_at=rt.clock())
 
 
 def perform_opt_out(

@@ -97,27 +97,59 @@ def _minutes(a: str, b: str) -> float:
     return (datetime.fromisoformat(b) - datetime.fromisoformat(a)).total_seconds() / 60
 
 
-def metrics(conn: sqlite3.Connection) -> dict[str, Any]:
-    """contacted: cases we sent a first message to. rescued: ended in a re-attempt, address fix or prepaid."""
+# an outcome counts as a rescue only with a succeeded TMS write of this kind behind it
+_ACTION_FOR = {"reattempt": "reattempt", "address_update": "address", "prepaid": "payment_mode"}
+
+
+def metrics(
+    conn: sqlite3.Connection, *, saving: tuple[int, int] = (150, 200), cost_target: float = 10.0
+) -> dict[str, Any]:
+    """contacted: cases we sent a first message to. rescued: ended in a re-attempt, address fix or prepaid AND
+    the TMS confirmed that write. Savings are an estimate (a range per rescue) minus the running cost."""
     rows = conn.execute(
-        "SELECT k.state, k.outcome, n.reason_code, k.created_at, k.resolved_at FROM cases k"
-        " JOIN ndr_events n ON n.ndr_id = k.ndr_id WHERE k.state <> 'new'"
+        "SELECT k.state, k.outcome, n.reason_code, k.created_at, k.resolved_at, k.delivered_at,"
+        " (SELECT group_concat(DISTINCT w.action) FROM tms_writes w"
+        "   WHERE w.case_id = k.id AND w.status = 'succeeded'),"
+        " (SELECT COUNT(*) FROM handoffs h WHERE h.case_id = k.id)"
+        " FROM cases k JOIN ndr_events n ON n.ndr_id = k.ndr_id WHERE k.state <> 'new'"
     ).fetchall()
+    cost_inr = round(
+        (conn.execute("SELECT COALESCE(SUM(cost_paise), 0) FROM llm_calls").fetchone()[0] or 0) / 100, 2
+    )
+
+    def confirmed(r: Any) -> bool:
+        return r[1] in _ACTION_FOR and _ACTION_FOR[r[1]] in (r[6] or "").split(",")
+
     contacted = len(rows)
-    rescued = [r for r in rows if r[1] in RESCUED]
+    rescued = [r for r in rows if confirmed(r)]
+    unconfirmed = sum(1 for r in rows if r[1] in RESCUED and not confirmed(r))
+    delivered = [r for r in rescued if r[5]]
     times = sorted(_minutes(r[3], r[4]) for r in rescued if r[4])
+    resolved = [r for r in rows if r[0] == "resolved"]
     by_outcome: dict[str, int] = {}
-    by_reason: dict[str, dict[str, int]] = {}
-    for _state, outcome, reason, _, _ in rows:
-        by_outcome[outcome or "open"] = by_outcome.get(outcome or "open", 0) + 1
-        b = by_reason.setdefault(reason, {"contacted": 0, "rescued": 0})
+    by_reason: dict[str, dict[str, Any]] = {}
+    for r in rows:
+        by_outcome[r[1] or "open"] = by_outcome.get(r[1] or "open", 0) + 1
+        b = by_reason.setdefault(r[2], {"contacted": 0, "rescued": 0})
         b["contacted"] += 1
-        b["rescued"] += outcome in RESCUED
+        b["rescued"] += confirmed(r)
+    for b in by_reason.values():
+        b["rescued_pct"] = round(100 * b["rescued"] / b["contacted"], 1)
+    lo, hi = saving
+
+    def worth(n: int) -> dict[str, Any]:
+        return {
+            "count": n,
+            "low": round(n * lo - (cost_inr if n else 0), 2),
+            "high": round(n * hi - (cost_inr if n else 0), 2),
+        }  # noqa: E501
+
     return {
         "contacted": contacted,
-        "resolved": sum(1 for r in rows if r[0] == "resolved"),
+        "resolved": len(resolved),
         "rescued": len(rescued),
         "rescued_pct": round(100 * len(rescued) / contacted, 1) if contacted else None,
+        "unconfirmed_outcomes": unconfirmed,
         "with_desk": sum(1 for r in rows if r[0] == "handoff"),
         "opted_out": by_outcome.get("opt_out", 0),
         "rto": by_outcome.get("rto", 0),
@@ -126,6 +158,18 @@ def metrics(conn: sqlite3.Connection) -> dict[str, Any]:
             "p90": round(times[int(0.9 * (len(times) - 1))], 1) if times else None,
             "n": len(times),
         },
+        "solved_without_desk_pct": (
+            round(100 * sum(1 for r in resolved if not r[7]) / len(resolved), 1) if resolved else None
+        ),
+        "savings": {
+            "per_rescue_inr": [lo, hi],
+            "running_cost_inr": cost_inr,
+            "booked": worth(len(rescued)),
+            "delivered": worth(len(delivered)),
+        },
+        "cost_per_rescue_inr": round(cost_inr / len(rescued), 2) if rescued else None,
+        "cost_target_inr": cost_target,
+        "within_cost_target": (cost_inr / len(rescued) <= cost_target) if rescued else None,
         "by_outcome": by_outcome,
         "by_reason": by_reason,
     }

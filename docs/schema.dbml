@@ -71,7 +71,7 @@ Table cases {
   ndr_id text [not null, unique, ref: - ndr_events.ndr_id]
   state text [not null, note: 'new, messaged, replied, confirming, writing, resolved, handoff, closed']
   language text
-  outcome text [note: 'reattempt, address_update, prepaid, rto, opt_out, no_reply, closed_politely']
+  outcome text [note: 'reattempt, address_update, prepaid, rto, opt_out, no_reply, closed_politely, closed_no_tms_change']
   reminder_count integer [not null, default: 0, note: 'max 1']
   next_action_at text [note: 'drives the 30-minute timers']
   version integer [not null, default: 0, note: 'optimistic lock for agent vs desk']

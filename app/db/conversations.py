@@ -370,3 +370,10 @@ def close_handoffs(conn: sqlite3.Connection, case_id: str, now: datetime) -> Non
         "UPDATE handoffs SET closed_at = ? WHERE case_id = ? AND closed_at IS NULL", (_iso(now), case_id)
     )
     conn.commit()
+
+
+def set_delivered(conn: sqlite3.Connection, case_id: str, now: datetime) -> None:
+    conn.execute(
+        "UPDATE cases SET delivered_at = ? WHERE id = ? AND delivered_at IS NULL", (_iso(now), case_id)
+    )
+    conn.commit()

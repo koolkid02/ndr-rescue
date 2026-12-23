@@ -6,6 +6,7 @@ Switched off (404) unless CONSOLE_TOKEN is set. Shows masked text only; see app.
 from __future__ import annotations
 
 import secrets
+from datetime import date
 from pathlib import Path
 from typing import Annotated, Literal
 
@@ -13,7 +14,13 @@ from fastapi import APIRouter, Depends, FastAPI, Header, HTTPException, Query
 from fastapi.responses import HTMLResponse
 from pydantic import BaseModel, Field
 
-from app.agent.service import ConversationNotFound, ConversationService
+from app.agent.service import (
+    CaseAlreadyClosed,
+    ConversationNotFound,
+    ConversationService,
+    DeskCloseRefused,
+    DeskFields,
+)
 from app.config import Settings
 from app.console import queries
 
@@ -27,6 +34,12 @@ class DeskReply(BaseModel):
 
 class DeskClose(BaseModel):
     outcome: Outcome
+    day: date | None = None  # for "reattempt"
+    slot: Literal["morning", "afternoon", "evening"] | None = None
+    line1: str | None = Field(default=None, max_length=200)  # for "address_update"
+    landmark: str | None = Field(default=None, max_length=200)
+    city: str | None = Field(default=None, max_length=80)
+    pincode: str | None = Field(default=None, max_length=6)
 
 
 def install(app: FastAPI, settings: Settings, service: ConversationService) -> None:
@@ -64,7 +77,15 @@ def install(app: FastAPI, settings: Settings, service: ConversationService) -> N
 
     @router.get("/metrics")
     def metrics(_: str = Depends(desk_user)) -> dict[str, object]:
-        return queries.metrics(conn)
+        return queries.metrics(
+            conn,
+            saving=(settings.saving_per_rescue_min, settings.saving_per_rescue_max),
+            cost_target=settings.cost_target_per_rescue,
+        )
+
+    @router.post("/refresh-delivery")
+    def refresh_delivery(_: str = Depends(desk_user)) -> dict[str, int]:
+        return service.refresh_delivery()
 
     @router.post("/cases/{case_id}/takeover")
     def takeover(case_id: str, desk: str = Depends(desk_user)) -> dict[str, str]:
@@ -86,11 +107,16 @@ def install(app: FastAPI, settings: Settings, service: ConversationService) -> N
 
     @router.post("/cases/{case_id}/close")
     def close(case_id: str, body: DeskClose, desk: str = Depends(desk_user)) -> dict[str, str]:
+        fields = DeskFields(body.day, body.slot, body.line1, body.landmark, body.city, body.pincode)
         try:
-            service.desk_close(case_id, body.outcome, desk)
+            final, tms = service.desk_close(case_id, body.outcome, desk, fields)
         except ConversationNotFound:
             raise HTTPException(404, "No such case.") from None
-        return {"status": "closed", "outcome": body.outcome}
+        except CaseAlreadyClosed:
+            raise HTTPException(409, "This case is already closed.") from None
+        except DeskCloseRefused as e:
+            raise HTTPException(422, f"Not written: {e}.") from None
+        return {"status": "closed", "outcome": final, "tms": tms}
 
     app.include_router(router)
 
