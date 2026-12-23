@@ -247,6 +247,12 @@ T: Final[dict[str, dict[str, str]]] = {
         "hi": "समझ गए। हमने आपको संदेश भेजना बंद कर दिया है। धन्यवाद।",
         "ta": "புரிந்தது. உங்களுக்கு செய்திகள் அனுப்புவதை நிறுத்திவிட்டோம். நன்றி.",
     },
+    "pincode_pending": {
+        "en": "Thanks, I have your address and pincode. I could not check the pincode with our system just now, so I will try again and then show you the address to confirm.",
+        "hinglish": "Shukriya, mere paas aapka address aur pincode hai. Abhi system mein pincode check nahi ho paya, main dobara check karke aapko address confirm karne ke liye dikhaunga.",
+        "hi": "धन्यवाद, मेरे पास आपका पता और पिनकोड है। अभी सिस्टम में पिनकोड जाँचा नहीं जा सका, मैं दोबारा जाँचकर आपको पता पक्का करने के लिए दिखाऊँगा।",
+        "ta": "நன்றி, உங்கள் முகவரியும் பின்கோடும் என்னிடம் உள்ளது. இப்போது பின்கோடை சரிபார்க்க முடியவில்லை, மீண்டும் சரிபார்த்து முகவரியை உறுதிப்படுத்த காட்டுகிறேன்.",
+    },
     "checking": {
         "en": "I am checking this with our delivery system. Our team will confirm shortly.",
         "hinglish": "Main yeh hamare delivery system mein check kar raha hoon. Hamari team jaldi confirm karegi.",

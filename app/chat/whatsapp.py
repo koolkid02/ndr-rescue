@@ -112,6 +112,7 @@ class WhatsAppChannel:
         )  # media and pin messages: no database row to dedupe on
         self._lock = threading.Lock()
         service.on_desk_reply = self.push_desk_reply
+        service.on_system_message = self.push_system
 
     # ------------------------------------------------------------------ outbound
 
@@ -122,6 +123,11 @@ class WhatsAppChannel:
             except Exception as e:  # never log the number or the text
                 log.error("whatsapp send failed: %s (case %s)", type(e).__name__, case_id)
                 return
+
+    def push_system(self, case_id: str, texts: list[str]) -> None:
+        phone = db.channel_phone(self._service.conn, case_id)
+        if phone and not db.case_opted_out(self._service.conn, case_id):
+            self._send(phone, texts, case_id)
 
     def push_desk_reply(self, case_id: str, text: str) -> None:
         phone = db.channel_phone(self._service.conn, case_id)

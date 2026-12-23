@@ -119,6 +119,8 @@ class ConversationService:
         )
         self._graph = build_graph(self._rt)
         self._demo = DemoTms(self._rt.today)
+        self.on_system_message: Callable[[str, list[str]], None] | None = None  # background messages
+        self._rt.notify = self._notify
         self.on_desk_reply: Callable[[str, str], None] | None = None  # a chat channel pushes the desk's words
         self._by_ndr: dict[str, str] = {}
 
@@ -136,6 +138,13 @@ class ConversationService:
             )  # the sample TMS is in memory: the 30-a-minute sandbox limit does not apply to it
         transport = self._demo if api_key == DEMO_KEY else self._transport_factory()  # samples never leave
         return HttpTmsClient(transport, api_key, limiter=limiter, sleep=self._sleep)
+
+    def _notify(self, case_id: str, texts: list[str]) -> None:
+        if self.on_system_message is not None:
+            try:
+                self.on_system_message(case_id, texts)
+            except Exception as e:  # the messages are in the thread either way
+                log.error("system message push failed: %s (case %s)", type(e).__name__, case_id)
 
     def create_demo_case(self, index: int) -> tuple[str, list[str]]:
         """One sample case (the kind is chosen by `index`) and its opening messages."""

@@ -37,7 +37,11 @@ def merge_typed(rt: Any, conv: Conversation, parts: AddressParts, f: SafeFields,
     ):  # fmt: skip
         city = plain.title()
     tried_pincode = f.pincode in ("invalid_format", "ambiguous") or parts.pincode is not None
-    if not (parts.line1 or parts.landmark or city or tried_pincode):
+    stored = db.open_typed_address(rt.conn, conv.awb)
+    recheck = (  # a pincode we kept because the TMS could not check it: ask the TMS again with this message
+        conv.pin_unverified and not tried_pincode and stored is not None and bool(stored.pincode)
+    )
+    if not (parts.line1 or parts.landmark or city or tried_pincode or recheck):
         return AddressView(False, (), "", False)
     problem = ""
     save: dict[str, str | None] = {
@@ -47,10 +51,12 @@ def merge_typed(rt: Any, conv: Conversation, parts: AddressParts, f: SafeFields,
         problem = "invalid"
     elif parts.pincode:
         status = conv.client.check(parts.pincode)  # the TMS says whether we deliver there
-        if status is PincodeStatus.SERVICEABLE:
-            save["pincode"] = parts.pincode
-        else:
-            problem = "not_served" if status is PincodeStatus.NOT_SERVICEABLE else "unverified"
+        problem = _problem(conv, status)
+        if status is not PincodeStatus.NOT_SERVICEABLE:
+            save["pincode"] = parts.pincode  # verified, or kept to check again: never asked for twice
+    elif recheck:
+        assert stored is not None
+        problem = _problem(conv, conv.client.check(stored.pincode or ""))
     typed = db.save_typed_address(rt.conn, conv.awb, save, rt.clock())
     mine = {k: getattr(typed, k) for k in ("line1", "landmark", "city", "pincode")}
     file = db.file_address(rt.conn, conv.awb)
@@ -60,6 +66,14 @@ def merge_typed(rt: Any, conv: Conversation, parts: AddressParts, f: SafeFields,
     view = assess(mine, needs, details_given=True, pincode_problem=problem)  # type: ignore[arg-type]
     conv.awaiting_city = "city" in view.missing
     return view
+
+
+def _problem(conv: Conversation, status: PincodeStatus) -> str:
+    """The pincode problem for a TMS answer, and whether we are still waiting to be able to check it."""
+    conv.pin_unverified = status is PincodeStatus.UNKNOWN
+    if status is PincodeStatus.SERVICEABLE:
+        return ""
+    return "not_served" if status is PincodeStatus.NOT_SERVICEABLE else "unverified"
 
 
 def address_text(rt: Any, conv: Conversation, which: str) -> str:
@@ -104,6 +118,7 @@ def continue_after_address(rt: Any, conv: Conversation) -> list[Key]:
 
 def _bad_pincode(rt: Any, conv: Conversation, key: str, handoff: Any) -> list[Key]:
     conv.bad_pincodes += 1
+    conv.pin_unverified = False
     db.clear_typed_pincode(rt.conn, conv.awb)
     if conv.bad_pincodes >= MAX_BAD_PINCODES:
         handoff(rt, conv, "bad_pincode_limit")
@@ -145,6 +160,7 @@ def run(
             declined = a.why.startswith("declined")
             if declined:
                 db.discard_typed_address(rt.conn, conv.awb)
+                conv.pin_unverified = False
             conv.addr_stage = "collect"
             missing = _missing(rt, conv, view, declined)
             conv.awaiting_city = "city" in missing.split("|")
@@ -195,3 +211,31 @@ def _write(rt: Any, conv: Conversation, a: Action, trace: str, handoff: Any) -> 
         return [("handoff", {})]
     conv.addr_stage = "writing"  # unknown: settled on the next message, never claimed as done
     return [("checking", {})]
+
+
+def recheck_in_background(rt: Any, conv: Conversation, handoff: Any) -> list[Key]:
+    """The background pass for a pincode kept because the TMS could not check it. Returns the reply keys to
+    show the customer now (the address to confirm, what is still missing, or "cannot deliver"); nothing when
+    there is nothing to check or the TMS still cannot answer."""
+    if (
+        not conv.pin_unverified
+        or conv.addr_stage != "collect"
+        or conv.stage in ("handoff", "opted_out", "writing")
+    ):
+        return []
+    typed = db.open_typed_address(rt.conn, conv.awb)
+    if typed is None or not typed.pincode:
+        conv.pin_unverified = False
+        return []
+    status = conv.client.check(typed.pincode)
+    if status is PincodeStatus.UNKNOWN:
+        return []
+    conv.pin_unverified = False
+    if status is PincodeStatus.NOT_SERVICEABLE:
+        return _bad_pincode(rt, conv, "pincode_not_served", handoff)
+    missing = current_missing(rt, conv)
+    if missing:
+        conv.awaiting_city = "city" in missing
+        return [("ask_address", {"missing": "|".join(missing)})]
+    conv.addr_stage = "confirm_new"
+    return [("confirm_new_address", {"address": "new"})]

@@ -64,6 +64,19 @@ class Result(NamedTuple):
     detail: str
 
 
+CANDIDATE_PINCODES = (
+    "560001",
+    "560038",
+    "400001",
+    "400013",
+    "110001",
+    "600001",
+    "700001",
+    "500001",
+    "411001",
+)
+
+
 class Run:
     def __init__(self, base: str, tms_base: str, key: str, pincode: str) -> None:
         self.base, self.tms_base, self.key, self.pincode = (
@@ -73,6 +86,7 @@ class Run:
             pincode,
         )
         self.sleep: Any = time.sleep
+        self.chat: list[tuple[str, str]] = []  # this flow's messages, to show what the bot said if it fails
         self.read_retries = 0  # how many times a TMS read had to be tried again (shown in the output)
 
     # -------------------------------------------------------------- plumbing
@@ -123,13 +137,30 @@ class Run:
     def start(self, awb: str) -> tuple[str, list[str]]:
         out = self._call(f"{self.base}/api/eval/conversations", {"awb": awb, "tms_api_key": self.key})
         texts = [m["text"] for m in out["messages"]]
+        self.chat = [("bot", t) for t in texts]
         if not texts or not all(t.strip() for t in texts):
             raise Failure("the opening message was empty")
         return str(out["conversation_id"]), texts
 
     def say(self, cid: str, text: str) -> list[str]:
+        self.chat.append(("you", text))
         out = self._call(f"{self.base}/api/eval/conversations/{cid}/messages", {"text": text})
-        return [m["text"] for m in out["messages"]]
+        replies = [m["text"] for m in out["messages"]]
+        self.chat += [("bot", t) for t in replies]
+        return replies
+
+    def pick_pincode(self, wanted: str | None = None) -> str:
+        """A pincode the TMS says is valid and serviceable: the one asked for, or the first candidate."""
+        for pin in [wanted] if wanted else CANDIDATE_PINCODES:
+            try:
+                body = self._read(
+                    f"{self.tms_base}/v1/pincodes/{pin}", {"Authorization": f"Bearer {self.key}"}
+                )
+            except Failure:
+                continue
+            if isinstance(body, dict) and body.get("valid") and body.get("serviceable"):
+                return str(pin)
+        raise Failure(f"no serviceable pincode found{' (' + wanted + ' is not)' if wanted else ''}")
 
     def expect_reply(self, replies: list[str], what: str) -> None:
         if not any(r.strip() for r in replies):
@@ -168,6 +199,7 @@ class Run:
         return f"next attempt {day} evening, timeline {grown:+d} entries"
 
     def address(self, awb: str) -> str:
+        self.pincode = self.pick_pincode(self.pincode or None)  # asked of the TMS first: never a guess
         cid, _ = self.start(awb)
         self.expect_reply(self.say(cid, "my address is wrong"), "the address complaint")
         self.expect_reply(
@@ -214,7 +246,9 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("url", help="the live service, e.g. https://ndr-rescue.onrender.com")
     for flow in ("reschedule", "address", "return", "prepaid", "stop"):
         ap.add_argument(f"--{flow}", metavar="AWB", help=f"a shipment with an open NDR for the {flow} flow")
-    ap.add_argument("--pincode", default="560001", help="a serviceable pincode for the address flow")
+    ap.add_argument(
+        "--pincode", default="", help="a pincode for the address flow (default: one the TMS accepts)"
+    )
     args = ap.parse_args(argv)
     key = os.environ.get("TMS_API_KEY", "")
     if not key:
@@ -241,15 +275,21 @@ def main(argv: list[str] | None = None) -> int:
     except Failure as e:
         print(f"FAIL  health      {run.scrub(str(e))}")
         return 1
+    transcripts: dict[str, list[tuple[str, str]]] = {}
     for name, awb in chosen.items():
+        run.chat = []
         try:
             results.append(Result(name, True, methods[name](awb)))
         except Failure as e:
             results.append(Result(name, False, run.scrub(str(e))[:200]))
-        except Exception as e:  # a bug in this script must not print a key or a reply
+            transcripts[name] = list(run.chat)
+        except Exception as e:  # a bug in this script must not print the key
             results.append(Result(name, False, f"script error: {type(e).__name__}"))
+            transcripts[name] = list(run.chat)
     for r in results:
         print(f"{'PASS' if r.ok else 'FAIL'}  {r.name:<11} {r.detail}")
+        for who, text in transcripts.get(r.name, [])[-10:]:  # what the bot said, so a failure can be read
+            print(f"      {who:>3}: {run.scrub(text)[:300]!r}")
     if run.read_retries:
         print(f"note: {run.read_retries} TMS read(s) were retried after a 5xx or 429")
     return 0 if all(r.ok for r in results) else 1
