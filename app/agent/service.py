@@ -22,6 +22,7 @@ from app.agent.resolve.intent import detect_opt_out
 from app.agent.rules import RuleViolation, validate_reattempt
 from app.config import Settings
 from app.db import conversations as db
+from app.demo.tms import DEMO_KEY, DemoTms
 from app.llm.intent import IntentClassifier
 from app.messages.templates import render
 from app.privacy.masker import mask_turn
@@ -53,6 +54,13 @@ class NdrNotFound(Exception):
 
 
 DESK_ACTIONS = ("reattempt", "address_update", "prepaid", "rto")
+
+
+MAX_DEMO_CASES = 30
+
+
+class DemoLimit(Exception):
+    pass
 
 
 class CaseAlreadyClosed(Exception):
@@ -105,6 +113,7 @@ class ConversationService:
             free_replies=settings.free_replies,
         )
         self._graph = build_graph(self._rt)
+        self._demo = DemoTms(self._rt.today)
         self._by_ndr: dict[str, str] = {}
 
     def _lock_for(self, case_id: str) -> Any:
@@ -113,8 +122,24 @@ class ConversationService:
 
     def _client_for(self, api_key: str) -> HttpTmsClient:
         with self._lock:
-            limiter = self._limiters.setdefault(api_key, RateLimiter(sleep=self._sleep))
-        return HttpTmsClient(self._transport_factory(), api_key, limiter=limiter, sleep=self._sleep)
+            limiter = self._limiters.setdefault(
+                api_key,
+                RateLimiter(10**9, sleep=self._sleep)
+                if api_key == DEMO_KEY
+                else RateLimiter(sleep=self._sleep),
+            )  # the sample TMS is in memory: the 30-a-minute sandbox limit does not apply to it
+        transport = self._demo if api_key == DEMO_KEY else self._transport_factory()  # samples never leave
+        return HttpTmsClient(transport, api_key, limiter=limiter, sleep=self._sleep)
+
+    def create_demo_cases(self) -> list[dict[str, str]]:
+        """Five clearly labelled sample cases (one per NDR reason) on the in-memory sample TMS."""
+        if self._demo.count() + 5 > MAX_DEMO_CASES:
+            raise DemoLimit
+        out = []
+        for awb in self._demo.seed():
+            case_id, _texts = self.start(awb, DEMO_KEY)
+            out.append({"case_id": case_id, "awb": awb, "chat_link": f"/c/{self.chat_token(case_id)}"})
+        return out
 
     # ------------------------------------------------------------------ first message
 

@@ -44,12 +44,18 @@ def list_cases(conn: sqlite3.Connection, *, state: str | None = None, reason: st
     sql = _LIST_SQL + (" WHERE " + " AND ".join(where) if where else "")
     sql += " ORDER BY COALESCE(last_at, k.created_at) DESC LIMIT ? OFFSET ?"
     rows = conn.execute(sql, (*args, min(limit, 500), max(offset, 0))).fetchall()
-    return [dict(zip(_COLS, r, strict=True)) for r in rows]
+    return [_case(r) for r in rows]
+
+
+def _case(row: Any) -> dict[str, Any]:
+    case = dict(zip(_COLS, row, strict=True))
+    case["demo"] = str(case["awb"]).startswith("DEMO")  # a clearly labelled sample (see app.demo.tms)
+    return case
 
 
 def case_summary(conn: sqlite3.Connection, case_id: str) -> dict[str, Any] | None:
     row = conn.execute(_LIST_SQL + " WHERE k.id = ?", (case_id,)).fetchone()
-    return dict(zip(_COLS, row, strict=True)) if row else None
+    return _case(row) if row else None
 
 
 def messages(conn: sqlite3.Connection, case_id: str) -> list[dict[str, Any]]:
@@ -102,7 +108,11 @@ _ACTION_FOR = {"reattempt": "reattempt", "address_update": "address", "prepaid":
 
 
 def metrics(
-    conn: sqlite3.Connection, *, saving: tuple[int, int] = (150, 200), cost_target: float = 10.0
+    conn: sqlite3.Connection,
+    *,
+    saving: tuple[int, int] = (150, 200),
+    cost_target: float = 10.0,
+    include_demo: bool = False,
 ) -> dict[str, Any]:
     """contacted: cases we sent a first message to. rescued: ended in a re-attempt, address fix or prepaid AND
     the TMS confirmed that write. Savings are an estimate (a range per rescue) minus the running cost."""
@@ -112,7 +122,9 @@ def metrics(
         "   WHERE w.case_id = k.id AND w.status = 'succeeded'),"
         " (SELECT COUNT(*) FROM handoffs h WHERE h.case_id = k.id)"
         " FROM cases k JOIN ndr_events n ON n.ndr_id = k.ndr_id WHERE k.state <> 'new'"
+        + ("" if include_demo else " AND n.shipment_awb NOT LIKE 'DEMO%'")
     ).fetchall()
+    demo_cases = conn.execute("SELECT COUNT(*) FROM ndr_events WHERE shipment_awb LIKE 'DEMO%'").fetchone()[0]
     cost_inr = round(
         (conn.execute("SELECT COALESCE(SUM(cost_paise), 0) FROM llm_calls").fetchone()[0] or 0) / 100, 2
     )
@@ -146,6 +158,7 @@ def metrics(
 
     return {
         "contacted": contacted,
+        "demo_cases": demo_cases,  # samples from the demo button: left out unless include_demo is set
         "resolved": len(resolved),
         "rescued": len(rescued),
         "rescued_pct": round(100 * len(rescued) / contacted, 1) if contacted else None,

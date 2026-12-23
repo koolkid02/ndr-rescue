@@ -48,10 +48,14 @@
   <input id="token" type="password" placeholder="Console token" size="18" autocomplete="off">
   <input id="desk" placeholder="Your name" size="12" maxlength="40">
   <button id="connect" class="primary">Connect</button>
+  <button id="demo" title="Adds five clearly labelled sample cases on an in-memory sample TMS">Create demo cases</button>
+  <button id="delivered" title="Ask the TMS which rescued shipments were delivered">Refresh delivered</button>
+  <label class="hint"><input id="f_demo" type="checkbox"> Include demo cases in the numbers</label>
   <span id="status" class="hint"></span>
 </header>
 <main>
   <section id="metrics"></section>
+  <section id="kpis" class="card" style="padding:10px 12px"></section>
   <div class="filters">
     <input id="q" placeholder="Search AWB" size="14">
     <select id="f_state"><option value="">Any state</option><option>new</option><option>messaged</option><option>replied</option>
@@ -61,7 +65,8 @@
     <select id="f_language"><option value="">Any language</option><option>en</option><option>hinglish</option><option>hi</option>
       <option>ta</option><option>te</option><option>kn</option></select>
     <select id="f_outcome"><option value="">Any outcome</option><option>reattempt</option><option>address_update</option>
-      <option>prepaid</option><option>rto</option><option>opt_out</option><option>closed_politely</option><option>no_reply</option></select>
+      <option>prepaid</option><option>rto</option><option>opt_out</option><option>closed_politely</option><option>no_reply</option>
+      <option>closed_no_tms_change</option></select>
     <label><input id="f_desk" type="checkbox"> Needs desk</label>
   </div>
   <div class="cols">
@@ -92,24 +97,46 @@ async function refresh() {
     const p = new URLSearchParams();
     for (const k of ["state", "reason", "language", "outcome"]) if ($("f_" + k).value) p.set(k, $("f_" + k).value);
     if ($("q").value) p.set("q", $("q").value); if ($("f_desk").checked) p.set("needs_desk", "true");
-    const [cases, m] = await Promise.all([api("/cases?" + p), api("/metrics")]);
+    const [cases, m] = await Promise.all([api("/cases?" + p), api("/metrics" + ($("f_demo").checked ? "?include_demo=true" : ""))]);
     $("status").textContent = "Live · " + new Date().toLocaleTimeString(); $("status").className = "hint";
     drawMetrics(m); drawRows(cases);
     if (selected) drawDetail(selected, true);
   } catch (e) { $("status").textContent = e.status === 401 ? "Wrong token" : e.message; $("status").className = "err"; }
 }
+const inr = (v) => v == null ? "–" : "₹" + Number(v).toLocaleString("en-IN", { maximumFractionDigits: 2 });
+const range = (w) => inr(w.low) + " – " + inr(w.high);
 function drawMetrics(m) {
   const t = m.minutes_to_resolve, items = [["Contacted", m.contacted], ["Resolved", m.resolved],
-    ["Rescued", m.rescued], ["Rescued %", m.rescued_pct == null ? "–" : m.rescued_pct + "%"],
+    ["Rescued (TMS confirmed)", m.rescued], ["Rescued %", m.rescued_pct == null ? "–" : m.rescued_pct + "%"],
     ["With desk", m.with_desk], ["RTO", m.rto], ["Opted out", m.opted_out],
-    ["Time to resolve (median)", t.median == null ? "–" : t.median + " min"], ["p90", t.p90 == null ? "–" : t.p90 + " min"]];
+    ["Time to resolve (median)", t.median == null ? "–" : t.median + " min"], ["p90", t.p90 == null ? "–" : t.p90 + " min"],
+    ["Solved without the desk", m.solved_without_desk_pct == null ? "–" : m.solved_without_desk_pct + "%"]];
   $("metrics").replaceChildren(...items.map(([l, v]) => { const d = el("div", "m"); d.append(el("b", "", v), el("span", "", l)); return d; }));
+  const s = m.savings, box = $("kpis"), rows = [];
+  rows.push(el("h2", "", "Savings and cost (estimate: " + inr(s.per_rescue_inr[0]) + "–" + inr(s.per_rescue_inr[1]) + " per rescue, minus running cost)"));
+  const grid = el("div", "row");
+  for (const [l, v] of [["Booked (" + s.booked.count + " rescues)", range(s.booked)],
+                        ["Delivered (" + s.delivered.count + " confirmed)", range(s.delivered)],
+                        ["Running cost", inr(s.running_cost_inr)],
+                        ["Cost per rescue", inr(m.cost_per_rescue_inr) + " vs " + inr(m.cost_target_inr) + (m.within_cost_target == null ? "" : m.within_cost_target ? " ✓" : " ✗ over")]]) {
+    const d = el("div", "m"); d.append(el("b", "", v), el("span", "", l)); grid.append(d);
+  }
+  rows.push(grid, el("h2", "", "Rescue rate by reason"));
+  const tb = el("table"); tb.append(...[["Reason", "Contacted", "Rescued", "Rate"]].map((r) => { const tr = el("tr"); r.forEach((x) => tr.append(el("th", "", x))); return tr; }));
+  for (const [reason, b] of Object.entries(m.by_reason)) { const tr = el("tr"); [reason, b.contacted, b.rescued, b.rescued_pct + "%"].forEach((x) => tr.append(el("td", "", x))); tb.append(tr); }
+  rows.push(tb);
+  const note = [];
+  if (m.unconfirmed_outcomes) note.push(m.unconfirmed_outcomes + " outcome(s) without a confirmed TMS write are not counted.");
+  if (m.demo_cases && !$("f_demo").checked) note.push(m.demo_cases + " demo case(s) are left out of these numbers.");
+  note.push("Delivered counts only after the TMS says delivered (use Refresh delivered).");
+  rows.push(el("div", "hint", note.join(" ")));
+  box.replaceChildren(...rows);
 }
 function drawRows(cases) {
   $("rows").replaceChildren(...cases.map((c) => {
     const tr = el("tr", c.case_id === selected ? "sel" : ""); tr.onclick = () => { selected = c.case_id; drawDetail(c.case_id); refresh(); };
     const st = el("span", "pill " + c.state, c.state + (c.assigned_to ? " · " + c.assigned_to : ""));
-    const cells = [c.awb, c.brand, c.reason_code, st, c.outcome || "", c.language || "", when(c.last_at || c.created_at)];
+    const cells = [c.awb, c.demo ? "DEMO · " + c.brand : c.brand, c.reason_code, st, c.outcome || "", c.language || "", when(c.last_at || c.created_at)];
     for (const v of cells) { const td = el("td"); v instanceof Node ? td.append(v) : (td.textContent = v); tr.append(td); }
     return tr;
   }));
@@ -117,7 +144,9 @@ function drawRows(cases) {
 async function drawDetail(id, quiet) {
   let d; try { d = await api("/cases/" + id); } catch (e) { if (!quiet) $("detail").textContent = e.message; return; }
   const box = $("detail"), c = d.case, keep = box.querySelector("textarea")?.value || "";
-  const head = el("h2", "", c.awb + " · " + c.reason_code + " · " + c.state);
+  const head = el("h2", "", (c.demo ? "[DEMO SAMPLE] " : "") + c.awb + " · " + c.reason_code + " · " + c.state);
+  const link = el("div", "hint", "Customer chat link (private, send it only to the customer): ");
+  const a = el("a", "", location.origin + c.chat_link); a.href = c.chat_link; a.target = "_blank"; a.rel = "noopener"; link.append(a);
   const convo = el("div"); for (const m of d.messages) {
     const b = el("div", "msg " + m.sender, m.text ?? "[blocked: " + (m.block_reason || "guard") + "]");
     const w = el("div", "who", m.sender + " · " + when(m.at)); convo.append(w, b); }
@@ -130,17 +159,29 @@ async function drawDetail(id, quiet) {
   actions.append(take);
   const ta = el("textarea"); ta.placeholder = "Note or reply (masked before it is stored)"; ta.value = keep;
   const send = el("button", "", "Record reply"); send.disabled = held !== mine;
-  send.onclick = async () => { if (!ta.value.trim()) return; try { const r = await api("/cases/" + id + "/reply", { method: "POST", body: JSON.stringify({ text: ta.value }) }); ta.value = ""; $("status").textContent = r.status + " (not pushed to the customer: no outbound channel yet)"; drawDetail(id); } catch (e) { alert(e.message); } };
+  send.onclick = async () => { if (!ta.value.trim()) return; try { const r = await api("/cases/" + id + "/reply", { method: "POST", body: JSON.stringify({ text: ta.value }) }); ta.value = ""; $("status").textContent = r.status + (r.delivered ? " (shown in the customer's chat)" : ""); drawDetail(id); } catch (e) { alert(e.message); } };
   const out = el("select"); for (const o of ["reattempt", "address_update", "prepaid", "rto", "closed_politely", "no_reply"]) out.append(new Option(o, o));
+  const inputs = {}; const fieldsRow = el("div", "row");
+  for (const [k, ph, sz] of [["day", "Day (YYYY-MM-DD)", 14], ["slot", "morning / afternoon / evening", 22], ["line1", "Address line", 22], ["city", "City", 10], ["pincode", "Pincode", 8]]) {
+    const i = el("input"); i.placeholder = ph; i.size = sz; inputs[k] = i; fieldsRow.append(i); }
+  const showFields = () => { for (const [k, i] of Object.entries(inputs)) i.style.display =
+    (out.value === "reattempt" && (k === "day" || k === "slot")) || (out.value === "address_update" && ["line1", "city", "pincode"].includes(k)) ? "" : "none"; };
+  out.onchange = showFields; showFields();
   const close = el("button", "", "Close case"); close.disabled = held !== mine;
-  close.onclick = async () => { try { await api("/cases/" + id + "/close", { method: "POST", body: JSON.stringify({ outcome: out.value }) }); drawDetail(id); refresh(); } catch (e) { alert(e.message); } };
+  close.onclick = async () => { try {
+      const body = { outcome: out.value }; for (const [k, i] of Object.entries(inputs)) if (i.value.trim() && i.style.display !== "none") body[k] = i.value.trim();
+      const r = await api("/cases/" + id + "/close", { method: "POST", body: JSON.stringify(body) });
+      $("status").textContent = r.tms === "confirmed" ? "Closed: " + r.outcome + " (TMS confirmed)" : "Closed, no TMS change (" + r.outcome + ")";
+      drawDetail(id); refresh(); } catch (e) { alert(e.message); } };
   const closeRow = el("div", "row"); closeRow.append(out, close);
-  box.replaceChildren(head, el("div", "hint", "Closing records the result you did by hand in the TMS; it does not write to it."), convo,
-    el("h2", "", "Timeline"), tl, el("h2", "", "Desk"), actions, ta, send, closeRow);
+  box.replaceChildren(head, link, el("div", "hint", "Closing as reattempt, address, prepaid or return writes to the TMS through the same safe writers (a checked day or address, an Idempotency-Key, a read-back). If the write cannot be confirmed the case is recorded as closed, no TMS change, and is not counted as a rescue."), convo,
+    el("h2", "", "Timeline"), tl, el("h2", "", "Desk"), actions, ta, send, closeRow, fieldsRow);
 }
 $("connect").onclick = () => { store.set("token", $("token").value); store.set("desk", $("desk").value);
   clearInterval(timer); refresh(); timer = setInterval(refresh, 5000); };
-for (const id of ["q", "f_state", "f_reason", "f_language", "f_outcome", "f_desk"]) $(id).addEventListener("input", refresh);
+$("demo").onclick = async () => { try { const r = await api("/demo", { method: "POST" }); $("status").textContent = r.cases.length + " demo cases created (labelled DEMO)"; refresh(); } catch (e) { $("status").textContent = e.message; $("status").className = "err"; } };
+$("delivered").onclick = async () => { try { const r = await api("/refresh-delivery", { method: "POST" }); $("status").textContent = "Checked " + r.checked + ", delivered " + r.delivered; refresh(); } catch (e) { $("status").textContent = e.message; $("status").className = "err"; } };
+for (const id of ["q", "f_state", "f_reason", "f_language", "f_outcome", "f_desk", "f_demo"]) $(id).addEventListener("input", refresh);
 if ($("token").value) $("connect").click();
 </script>
 </body>

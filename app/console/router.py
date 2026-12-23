@@ -18,6 +18,7 @@ from app.agent.service import (
     CaseAlreadyClosed,
     ConversationNotFound,
     ConversationService,
+    DemoLimit,
     DeskCloseRefused,
     DeskFields,
 )
@@ -79,12 +80,22 @@ def install(app: FastAPI, settings: Settings, service: ConversationService) -> N
                 "timeline": queries.timeline(conn, case_id)}  # fmt: skip
 
     @router.get("/metrics")
-    def metrics(_: str = Depends(desk_user)) -> dict[str, object]:
+    def metrics(_: str = Depends(desk_user), include_demo: bool = False) -> dict[str, object]:
         return queries.metrics(
             conn,
+            include_demo=include_demo,
             saving=(settings.saving_per_rescue_min, settings.saving_per_rescue_max),
             cost_target=settings.cost_target_per_rescue,
         )
+
+    @router.post("/demo")
+    def demo(_: str = Depends(desk_user)) -> dict[str, object]:
+        try:
+            return {"cases": service.create_demo_cases()}
+        except DemoLimit:
+            raise HTTPException(
+                409, "Enough demo cases already: they are samples, not for filling the database."
+            ) from None
 
     @router.post("/refresh-delivery")
     def refresh_delivery(_: str = Depends(desk_user)) -> dict[str, int]:
