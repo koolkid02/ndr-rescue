@@ -74,7 +74,8 @@ def test_a_desk_reply_is_masked_in_the_trail_and_kept_raw_only_in_the_pii_table(
     )
     # the raw text is kept in the PII table only, so the customer's own chat page can show it as written
     raw = conn.execute(
-        "SELECT pm.raw_text FROM pii_messages pm JOIN messages m ON m.id = pm.message_id WHERE m.sender = 'desk'"
+        "SELECT pm.raw_text FROM pii_messages pm JOIN messages m ON m.id = pm.message_id"
+        " WHERE m.sender = 'desk'"
     ).fetchall()
     assert raw == [("I will ring 9876543210 tomorrow",)]
     assert conn.execute(
