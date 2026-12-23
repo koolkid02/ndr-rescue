@@ -339,3 +339,19 @@ The pin cuts bad pincodes and typing, so the loop guard rarely fires; it does no
   out of the KPIs unless asked, and are capped at 30 so the button cannot fill the database.
 - Not built: pushing messages to the customer (the page is polled), and a delivered signal without the live
   connection (it needs the NDR poller and a status refresh that survives restarts).
+
+## D24. Twilio WhatsApp sandbox adapter (2026-12-23)
+- Off unless `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_WHATSAPP_FROM` and `TWILIO_WEBHOOK_URL` are all set
+  (environment only; hidden from `repr`). Webhook `POST /api/whatsapp/twilio` (set the same URL in the Twilio
+  sandbox). It verifies `X-Twilio-Signature` (HMAC-SHA1 of the URL and the sorted fields), answers `<Response/>` at
+  once, and handles the message and sends the replies afterwards (the model can take 8 s). No new dependency: the
+  form is parsed by hand and the REST call is plain `urllib`.
+- Duplicates: the Twilio `MessageSid` is stored as the message's `provider_message_id` (unique), so a repeat is
+  ignored; for voice notes and pins, which store nothing, an in-memory set of recent ids does it.
+- A tester's number links to a labelled demo case (`pii_channel_links`, migration 0003, PII table only; never in logs
+  or the trail). A new number gets a demo case and its opening; "demo" or "restart" starts another; after a restart
+  a lost conversation starts a new demo case. A desk reply to a linked case is pushed to the number.
+- Voice notes and any file: a fixed "please type" reply, never read, never sent to a model, nothing stored. A
+  location pin: dropped (the coordinates are not stored or logged), and the customer is asked to type the address.
+- The eval hooks are untouched and never send through WhatsApp. Open: Twilio's sandbox needs each tester to send its
+  join code first; the number format is whatever Twilio sends (`whatsapp:+91...`).

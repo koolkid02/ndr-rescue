@@ -84,6 +84,17 @@ Table cases {
   }
 }
 
+Table pii_channel_links {
+  phone text [pk, note: 'a chat channel number (WhatsApp sandbox tester). PII: lives only in this table']
+  channel text [not null, note: 'whatsapp']
+  case_id text [not null, ref: > cases.id]
+  created_at text [not null]
+
+  indexes {
+    case_id
+  }
+}
+
 // ---------- Conversation ----------
 
 Table messages {

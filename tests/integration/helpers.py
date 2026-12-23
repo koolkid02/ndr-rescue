@@ -26,6 +26,8 @@ class Env:
         classifier: object = None,
         console_token: str = "",
         free_replies: bool = False,
+        settings_extra: dict[str, Any] | None = None,
+        whatsapp_sender: object = None,
     ):
         self.clock = FakeClock()
         self.fake = FakeTms(today=MON, clock=self.clock, api_key=KEY)
@@ -40,6 +42,7 @@ class Env:
             recover_interval_seconds=recover_every,
             console_token=console_token,
             free_replies=free_replies,
+            **(settings_extra or {}),
         )
         self.app = create_app(
             settings,
@@ -47,6 +50,7 @@ class Env:
             clock=lambda: self.at or ist_morning(self.today[0]),
             sleep=self.clock.sleep,
             classifier=classifier,  # type: ignore[arg-type]
+            whatsapp_sender=whatsapp_sender,  # type: ignore[arg-type]
         )
         self.http = TestClient(self.app)
 

@@ -45,12 +45,14 @@ class DemoTms:
         with self._lock:
             return len(self.ndrs)
 
-    def seed(self) -> list[str]:
-        """Add one sample of each kind and return their AWBs."""
+    def seed(self, kinds: list[int] | None = None) -> list[str]:
+        """Add one sample of each kind (or of the kinds asked for) and return their AWBs."""
         with self._lock:
             self._batches += 1
             awbs = []
-            for i, s in enumerate(_SAMPLES, start=1):
+            for i, s in (
+                (k + 1, _SAMPLES[k]) for k in (kinds if kinds is not None else range(len(_SAMPLES)))
+            ):
                 awb = f"{DEMO_PREFIX}{self._batches:03d}{i:02d}"
                 addr = {"line1": "12, Demo Lane", "landmark": None, "city": "Mumbai", "pincode": "400013"}
                 self.shipments[awb] = {

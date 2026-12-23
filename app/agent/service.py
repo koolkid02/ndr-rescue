@@ -7,6 +7,7 @@ import hashlib
 import hmac
 import logging
 import secrets
+import sqlite3
 import threading
 import time
 import uuid
@@ -114,6 +115,7 @@ class ConversationService:
         )
         self._graph = build_graph(self._rt)
         self._demo = DemoTms(self._rt.today)
+        self.on_desk_reply: Callable[[str, str], None] | None = None  # a chat channel pushes the desk's words
         self._by_ndr: dict[str, str] = {}
 
     def _lock_for(self, case_id: str) -> Any:
@@ -130,6 +132,25 @@ class ConversationService:
             )  # the sample TMS is in memory: the 30-a-minute sandbox limit does not apply to it
         transport = self._demo if api_key == DEMO_KEY else self._transport_factory()  # samples never leave
         return HttpTmsClient(transport, api_key, limiter=limiter, sleep=self._sleep)
+
+    def create_demo_case(self, index: int) -> tuple[str, list[str]]:
+        """One sample case (the kind is chosen by `index`) and its opening messages."""
+        if self._demo.count() + 1 > MAX_DEMO_CASES:
+            raise DemoLimit
+        (awb,) = self._demo.seed([index % 5])
+        return self.start(awb, DEMO_KEY)
+
+    @property
+    def conn(self) -> sqlite3.Connection:
+        conn: sqlite3.Connection = self._rt.conn
+        return conn
+
+    def now(self) -> datetime:
+        return self._rt.clock()
+
+    def language_of(self, case_id: str) -> Lang | None:
+        conv = self._rt.conversations.get(case_id)
+        return conv.language if conv else None
 
     def create_demo_cases(self) -> list[dict[str, str]]:
         """Five clearly labelled sample cases (one per NDR reason) on the in-memory sample TMS."""
@@ -211,7 +232,7 @@ class ConversationService:
 
     # ------------------------------------------------------------------ every later message
 
-    def handle(self, conversation_id: str, text: str) -> list[str]:
+    def handle(self, conversation_id: str, text: str, provider_message_id: str | None = None) -> list[str]:
         with self._lock:
             if conversation_id not in self._rt.conversations:
                 raise ConversationNotFound
@@ -220,7 +241,12 @@ class ConversationService:
             if not text.strip():
                 return []  # empty noise: no reply, no work
             retention = self._settings.raw_retention_days
-            mid = db.add_customer_message(self._rt.conn, conv.case_id, text, retention, self._rt.clock())
+            try:
+                mid = db.add_customer_message(
+                    self._rt.conn, conv.case_id, text, retention, self._rt.clock(), provider_message_id
+                )
+            except sqlite3.IntegrityError:
+                return []  # the same delivery again (the provider message id is unique): nothing to do
             trace = str(uuid.uuid4())
             state: TurnState = {"conversation_id": conv.id, "message_id": mid, "trace_id": trace}
             try:
@@ -289,7 +315,12 @@ class ConversationService:
                 masked, reason = None, e.rule_id
             db.add_desk_message(self._rt.conn, case_id, masked, reason, self._rt.clock(), raw=text)
             self._desk_audit(case_id, "reply", {"by": desk, "blocked": masked is None})
-            return "recorded" if masked is not None else "blocked"
+        if masked is not None and self.on_desk_reply is not None:
+            try:
+                self.on_desk_reply(case_id, text)  # a chat channel (WhatsApp) pushes it to the customer
+            except Exception as e:  # the reply is recorded either way
+                log.error("desk reply push failed: %s (case %s)", type(e).__name__, case_id)
+        return "recorded" if masked is not None else "blocked"
 
     def desk_close(
         self, case_id: str, outcome: str, desk: str, fields: DeskFields | None = None
