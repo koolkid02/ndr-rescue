@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import pytest
 
+from app.config import Settings
 from tests.fakes import ScriptedModel
 from tests.integration.helpers import AWB, Env
 
@@ -17,7 +18,7 @@ FIXED_CLARIFY = "did not understand"  # the fixed reply for an unclear message
 
 
 def chat(model: ScriptedModel, lang: str = "en", reason: str = "CUSTOMER_NOT_REACHABLE") -> tuple[Env, str]:
-    e = Env(lang=lang, reason=reason, classifier=model)
+    e = Env(lang=lang, reason=reason, classifier=model, free_replies=True)
     return e, e.start()["conversation_id"]
 
 
@@ -125,3 +126,19 @@ def test_the_model_is_told_which_question_is_pending_even_for_the_first_message_
     e2, c2 = chat(cod, reason="COD_NOT_READY")
     e2.say(c2, CHAT)
     assert cod.seen[0].case.last_question == "pay online instead"  # type: ignore[attr-defined]
+
+
+def test_free_replies_are_off_by_default_a_chat_gets_a_warm_line_and_the_fixed_question() -> None:
+    e = Env(lang="en", classifier=ScriptedModel(FREE_TEXT, chat=True))  # FREE_REPLIES not set
+    out = e.say(e.start()["conversation_id"], CHAT)
+    assert (
+        out and out[0] != FREE_TEXT and "Which day and time slot" in out[0]
+    )  # never the model's whole reply
+    assert Settings().free_replies is False
+
+
+def test_free_replies_can_be_switched_on_from_the_environment(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("FREE_REPLIES", "true")
+    assert Settings.from_env().free_replies is True
+    monkeypatch.setenv("FREE_REPLIES", "no")
+    assert Settings.from_env().free_replies is False

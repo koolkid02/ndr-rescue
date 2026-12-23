@@ -79,6 +79,7 @@ class ConversationService:
             classifier=classifier,
             cutoffs=settings.cutoffs(),
             stop_confidence=settings.llm_stop_confidence,
+            free_replies=settings.free_replies,
         )
         self._graph = build_graph(self._rt)
         self._by_ndr: dict[str, str] = {}

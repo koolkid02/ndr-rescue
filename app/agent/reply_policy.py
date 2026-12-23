@@ -51,12 +51,13 @@ def choose(
     address_case: bool,
     free_streak: int,
     repeated: bool,
+    free_allowed: bool = False,
 ) -> Policy:
     """The policy for this reply. `address_case` is an ADDRESS_ISSUE case or an address in the message;
     `repeated` is a question we already asked (the shorter wording): that is never the model's."""
     if not has_text or address_case or repeated or (language or "en") not in _MODEL_LANGS | {"unknown"}:
         return Policy.FIXED
-    if key in _FREE_KEYS and chat:
+    if key in _FREE_KEYS and chat and free_allowed:
         return (
             Policy.FREE if free_streak < MAX_FREE_IN_A_ROW else Policy.FIXED
         )  # two in a row: the fixed question

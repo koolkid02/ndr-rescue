@@ -28,5 +28,7 @@ services:
         sync: false            # a dashboard secret: Render asks for it when the Blueprint is created
       - key: LLM_TIMEOUT_SECONDS
         value: "8"             # a total, including the one 503 retry; 6 s scored 94.6%, 8 s scored 98.2%
+      - key: FREE_REPLIES
+        value: "false"
       - key: LLM_MAX_RPM
         value: "12"

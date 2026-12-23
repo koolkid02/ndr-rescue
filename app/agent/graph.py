@@ -76,6 +76,7 @@ class Runtime:
     classifier: IntentClassifier | None = None
     cutoffs: Cutoffs = DEFAULT_CUTOFFS
     stop_confidence: float = 0.85
+    free_replies: bool = False
 
     def today(self) -> date:
         return today_ist(self.clock())
@@ -410,7 +411,7 @@ def _with_model_text(
     )
     policy = choose(
         key, has_text=bool(text), chat=state.get("model_chat", False), language=conv.language,
-        address_case=address_case, free_streak=conv.free_streak, repeated=False,
+        address_case=address_case, free_streak=conv.free_streak, repeated=False, free_allowed=rt.free_replies,
     )  # fmt: skip
     why = reject_reason(text, conv.language, policy) if policy is not Policy.FIXED else None
     log.info("reply policy: %s%s", policy.value, f" rejected: {why}" if why else "")  # codes only, never text

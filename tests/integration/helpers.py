@@ -25,6 +25,7 @@ class Env:
         recover_every: float = 0,
         classifier: object = None,
         console_token: str = "",
+        free_replies: bool = False,
     ):
         self.clock = FakeClock()
         self.fake = FakeTms(today=MON, clock=self.clock, api_key=KEY)
@@ -38,6 +39,7 @@ class Env:
             phone_hash_key="test-hash-key",
             recover_interval_seconds=recover_every,
             console_token=console_token,
+            free_replies=free_replies,
         )
         self.app = create_app(
             settings,

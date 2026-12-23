@@ -9,7 +9,13 @@ from app.agent.reply_policy import Policy, choose, reject_reason
 
 def pick(key: str = "clarify", **kw: object) -> Policy:
     args: dict[str, object] = dict(
-        has_text=True, chat=False, language="en", address_case=False, free_streak=0, repeated=False
+        has_text=True,
+        chat=False,
+        language="en",
+        address_case=False,
+        free_streak=0,
+        repeated=False,
+        free_allowed=True,
     )
     args.update(kw)
     return choose(key, **args)  # type: ignore[arg-type]
@@ -108,3 +114,8 @@ def test_the_text_must_be_in_the_customers_language(text: str, lang: str, ok: bo
 def test_hindi_and_tamil_promises_and_done_claims_are_rejected(text: str) -> None:
     lang = "ta" if text[0] in "தஆ" else "hi"
     assert reject_reason(text, lang, Policy.FREE) in ("promise", "done_claim")
+
+
+def test_with_free_replies_off_a_chat_is_never_free() -> None:
+    assert pick(chat=True, free_allowed=False) is Policy.MIXED  # a warm line, then the fixed question
+    assert pick("offer_prepaid", chat=True, free_allowed=False) is Policy.FIXED
