@@ -96,3 +96,20 @@ def test_a_salary_date_is_no_cash_not_a_delivery_day() -> None:
     cid = e.start()["conversation_id"]
     out = e.say(cid, "my salary comes on wednesday")
     assert "payment link" in out[0] and e.fake.posts() == []  # offered prepaid, booked nothing
+
+
+def test_hello_bhai_on_a_hinglish_order_is_answered_in_hinglish() -> None:
+    from app.messages.templates import render
+
+    e = Env(lang="hinglish")
+    cid = e.start()["conversation_id"]
+    out = e.say(cid, "hello bhai")
+    assert out and out[-1] == render("ask_when", "hinglish", start="today"), out  # Hinglish, as the order is
+    assert "automated" in out[0] and "Which day" not in " ".join(out)
+
+
+def test_a_clearly_english_message_still_switches_the_language() -> None:
+    e = Env(lang="hinglish")
+    cid = e.start()["conversation_id"]
+    out = e.say(cid, "Please deliver it tomorrow evening, I will be at home")
+    assert "Shall I book" in out[0]
