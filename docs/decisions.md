@@ -295,3 +295,24 @@ The pin cuts bad pincodes and typing, so the loop guard rarely fires; it does no
 - **Review fix:** the model was told "last question asked: none" for the first message and after any FREE reply, so
   it could not steer back. `Conversation.pending_key` now holds the question still waiting for an answer (kept by
   a FREE reply), and the opening question comes from the NDR reason (`OPENING_QUESTION`).
+
+## D22. Safer model text, fixed small talk, complaints (2026-12-23)
+- **FREE_REPLIES** (default off). Off: the model never writes a whole reply; at most one warm line plus the fixed
+  question. On: FREE as in D21. Render sets it to "false".
+- **The model's text may only** show empathy, say it is the brand's automated delivery assistant, say the message
+  is genuine and ask the pending question. Rejected (`reply_policy.reject_reason`): commitments (will, 'll,
+  won't, I've, going to, "kar diya", "कर ली है", Tamil first-person endings), claims about the parcel, courier,
+  manager or team, money in any wording, claiming to be human, and an "I am..." sentence that does not say
+  "assistant". "Feel free" is allowed. The same limits are in the system prompt. Rejected text means the fixed reply.
+- **Fixed replies, no model:** hello, who are you, are you a bot ("I'm an automated assistant"), is this a scam, in
+  English, Hinglish, Hindi and Tamil (`resolve/smalltalk.py`, templates `st_*`). The reply is the fixed answer then the
+  pending question, also in address cases; it does not count as "not understood".
+- **Complaints and mild anger** (new intent `complaint`): an apology, then the pending question. Only insults
+  (`abuse`, rules or model) go to the desk.
+- **A refund request alone never offers a return:** the reply is "I can't arrange that" then the day-and-slot
+  question; a model "refusal" on a message the rules read as a refund request is dropped. "I don't want it, give me a
+  refund" still proposes the return (a yes is needed to write it).
+- **STOP:** "don't call, message me" and "don't message my wife, message me" are not opt-outs (a request to be
+  messaged, or a marked third party: "my brother", "bhai ko", "தம்பிக்கு"). A bare "bhai", "brother" or "தம்பி" is
+  how people address us, so "bhai message mat bhejo" is a STOP. In doubt, STOP.
+- Not done: the three approved warm lines for rejected text (the user stopped reply polishing).

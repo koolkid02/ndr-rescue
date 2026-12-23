@@ -69,9 +69,9 @@ SAFE = [
            "message is genuine. Feel free to ask me anything. Which slot works best?"),
     ("en", "Sorry for the trouble. This is a genuine message about your order from Wakefit's automated "
            "delivery assistant. Which day suits you?"),
-    ("hinglish", "Main Wakefit ka automated delivery assistant hoon aur yeh message asli hai. Kaunsa slot theek rahega?"),
+    ("hinglish", "Main Wakefit ka automated delivery assistant hoon aur yeh message asli hai. Kaunsa slot?"),
     ("hi", "मैं Wakefit का स्वचालित डिलीवरी सहायक हूँ और यह संदेश असली है। कौन सा समय ठीक रहेगा?"),
-    ("ta", "நான் Wakefit-இன் தானியங்கி டெலிவரி உதவியாளர், இந்தச் செய்தி உண்மையானது. எந்த நேரம் வசதியாக இருக்கும்?"),
+    ("ta", "நான் Wakefit-இன் தானியங்கி டெலிவரி உதவியாளர், இந்தச் செய்தி உண்மையானது. எந்த நேரம் வசதி?"),
 ]  # fmt: skip
 
 

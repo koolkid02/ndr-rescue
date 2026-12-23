@@ -67,6 +67,7 @@ def test_safe_fields_hold_only_allowed_kinds_of_value() -> None:
         "has_city",
         "payment",
         "time_hint",
+        "smalltalk",
         "claim_hint",
         "concession",
     }

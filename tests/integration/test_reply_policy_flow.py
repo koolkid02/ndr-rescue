@@ -8,7 +8,7 @@ from app.config import Settings
 from tests.fakes import ScriptedModel
 from tests.integration.helpers import AWB, Env
 
-CHAT = "hello, who are you? is this a scam?"
+CHAT = "what do you think about the weather today?"
 UNCLEAR = "that thing from last week, you know"
 FREE_TEXT = (
     "I'm the delivery assistant for Wakefit and this is a genuine message. Shall we pick a day for it?"
@@ -77,18 +77,18 @@ def test_a_mixed_line_that_asks_a_question_or_runs_on_is_dropped() -> None:
 def test_after_two_free_replies_in_a_row_the_fixed_question_comes_back() -> None:
     e, cid = chat(ScriptedModel(FREE_TEXT, chat=True))
     assert e.say(cid, CHAT) == [FREE_TEXT]
-    assert e.say(cid, "and who exactly runs this service?") == [FREE_TEXT]
-    third = e.say(cid, "is this really genuine though?")
+    assert e.say(cid, "and how is the traffic these days?") == [FREE_TEXT]
+    third = e.say(cid, "any thoughts on the cricket match?")
     assert third[0] != FREE_TEXT and "Which day and time slot" in third[0]
-    assert e.say(cid, "ok but are you a bot?") == [FREE_TEXT]  # the fixed question broke the streak
+    assert e.say(cid, "ok and what about the news?") == [FREE_TEXT]  # the fixed question broke the streak
 
 
 def test_hindi_text_is_used_for_a_hindi_customer_and_english_is_not() -> None:
     hi = "नमस्ते, मैं स्वचालित डिलीवरी सहायक हूँ। क्या हम एक दिन तय करें?"
     e, cid = chat(ScriptedModel(hi, chat=True), lang="hi")
-    assert e.say(cid, "नमस्ते, आप कौन हैं?") == [hi]
+    assert e.say(cid, "मौसम कैसा रहेगा आजकल?") == [hi]
     e, cid = chat(ScriptedModel(FREE_TEXT, chat=True), lang="hi")
-    assert FREE_TEXT not in e.say(cid, "नमस्ते, आप कौन हैं?")[0]
+    assert FREE_TEXT not in e.say(cid, "मौसम कैसा रहेगा आजकल?")[0]
 
 
 def test_telugu_and_an_address_case_stay_fixed() -> None:
@@ -119,7 +119,7 @@ def test_the_model_is_told_which_question_is_pending_even_for_the_first_message_
     m = ScriptedModel(FREE_TEXT, chat=True)
     e, cid = chat(m)
     e.say(cid, CHAT)
-    e.say(cid, "and who exactly runs this?")
+    e.say(cid, "and how is the traffic these days?")
     first, second = (str(r.case.last_question) for r in m.seen)  # type: ignore[attr-defined]
     assert first == "which day and slot" and second == "which day and slot"  # never "none"
     cod = ScriptedModel(FREE_TEXT, chat=True)

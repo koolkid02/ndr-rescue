@@ -67,7 +67,10 @@ _NEGATED_STOP = regex.compile(
 
 # Not an opt-out: asking to be reached another way ("don't call, message me") or not to reach someone else
 # ("don't message my wife"). A third party in the clause, with no "me" in it, means the clause is about them.
-_REL_EN = r"wife|husband|mother|father|mom|dad|son|daughter|brother|sister|friend|neighbou?r|boss|colleague|uncle|aunt|cousin"
+_REL_EN = (
+    r"wife|husband|mother|father|mom|dad|son|daughter|brother|sister|friend|neighbou?r|boss|colleague|uncle"
+    r"|aunt|cousin"
+)
 _REL_HG = r"biwi|patni|pati|bhai|bhaiya|behen|didi|mummy|papa|maa|beta|beti|dost|padosi|wife|husband|boss"
 _REL_HI = r"पत्नी|बीवी|पति|भाई|बहन|मम्मी|पापा|माँ|मां|बेटा|बेटी|दोस्त|पड़ोसी"
 _REL_TA = r"மனைவி|கணவர்|அம்மா|அப்பா|அண்ணன்|தம்பி|அக்கா|தங்கை|நண்பர்|பாட்டி|தாத்தா"

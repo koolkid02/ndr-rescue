@@ -164,6 +164,9 @@ def build_graph(rt: Runtime) -> Any:
         if f.claim_hint != "none":  # the rules know: a return, "never ordered" or abuse needs no model
             audit(conv, state, "classify", "rules", {"intent": f.claim_hint})
             return {"claim": f.claim_hint}
+        if f.smalltalk != "none":  # hello, who are you, a bot, a scam: fixed replies, the rules know
+            audit(conv, state, "classify", "rules", {"intent": f"smalltalk:{f.smalltalk}"})
+            return no_claim
         if rt.classifier is None:
             return no_claim
         partial = conv.partial_day is not None or conv.partial_slot is not None
@@ -221,6 +224,8 @@ def build_graph(rt: Runtime) -> Any:
             claim = "opt_out_unsure"  # not sure enough to stop anyone: pause and flag the desk
         elif claim is None and res.low_intent == "opt_out":
             claim = "opt_out_unsure"  # named below the floor: still worth a person's look
+        if f.concession and claim in ("refusal", "never_ordered"):
+            claim = None  # asking for a refund is not refusing the order: never offer a return for it
         return {
             "claim": claim,
             "model_text": res.text if res.status == "ok" else None,
@@ -325,12 +330,24 @@ def build_graph(rt: Runtime) -> Any:
             case "no_reply":
                 pass
         f = state["fields"]
+        prefix: str | None = None
         if f.concession and a.kind not in _NO_CONCESSION_REPLY:
+            prefix = "no_concession"  # we never promise it; then the pending question again
+        elif a.why == "no_usable_details" and a.kind not in _NO_CONCESSION_REPLY:
+            if f.smalltalk != "none":
+                prefix = f"st_{f.smalltalk}"  # who are you, a bot, a scam, hello: said in fixed words
+            elif state.get("claim") == "complaint":
+                prefix = (
+                    "apology"  # a complaint or mild anger: sorry, and carry on (only insults go to the desk)
+                )
+        if prefix is not None:
             if a.kind == "clarify" and conv.stage == "confirming" and conv.proposal is not None:
                 keys = [("confirm", {"date": fmt_date(conv.proposal.day), "slot": conv.proposal.slot})]
-            elif a.kind == "clarify":  # nothing else was asked: the question is the day and slot
-                keys = [("ask_when", {})]
-            keys.insert(0, ("no_concession", {}))  # we never promise it; then the pending question again
+            elif a.kind == "clarify" or (a.kind == "offer_options" and prefix == "no_concession"):
+                keys = [("ask_when", {})]  # nothing else was asked, or a refund alone: never offer a return
+            keys.insert(0, (prefix, {}))
+            if prefix != "no_concession":
+                conv.unclear = max(0, conv.unclear - 1)  # an answered question is not a miss
         if a.kind in ("propose", "ask_slot", "ask_day", "write") and conv.rto_stage == "confirm":
             conv.rto_stage = "none"  # they chose another day over the return
         if a.kind in ("propose", "ask_slot", "ask_day", "write") and conv.pay_stage in ("offer", "confirm"):
@@ -466,7 +483,9 @@ def turn_kinds(state: TurnState) -> list[tuple[str, str, str]]:
     if f.concession:
         out.append(("concession", "", ""))
     claim = f.claim_hint if f.claim_hint != "none" else (state.get("claim") or "none")
-    if claim in ("refusal", "never_ordered", "abuse", "address_wrong", "off_topic"):
+    if f.smalltalk != "none":
+        out.append(("question", "", ""))
+    if claim in ("refusal", "never_ordered", "abuse", "address_wrong", "off_topic", "complaint"):
         out.append((str(claim), "", ""))
     return out or [("other", "", "")]
 

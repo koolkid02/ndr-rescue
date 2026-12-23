@@ -181,6 +181,36 @@ T: Final[dict[str, dict[str, str]]] = {
         "hi": "माफ़ कीजिए, हम सिर्फ़ {start} से 3 दिन तक डिलीवरी कर सकते हैं, रविवार को नहीं। कौन सा दिन ठीक रहेगा?",
         "ta": "மன்னிக்கவும், {start} முதல் 3 நாட்களுக்குள் மட்டுமே டெலிவரி செய்ய முடியும், ஞாயிறு அல்ல. எந்த நாள் வசதி?",
     },
+    "st_hello": {
+        "en": "Hello! I'm the automated delivery assistant for {brand}.",
+        "hinglish": "Namaste! Main {brand} ka automated delivery assistant hoon.",
+        "hi": "नमस्ते! मैं {brand} का स्वचालित डिलीवरी सहायक हूँ।",
+        "ta": "வணக்கம்! நான் {brand}-இன் தானியங்கி டெலிவரி உதவியாளர்.",
+    },
+    "st_who": {
+        "en": "I'm the automated delivery assistant for {brand}. I'm writing about your {item} delivery.",
+        "hinglish": "Main {brand} ka automated delivery assistant hoon. Aapke {item} ki delivery ke baare mein likh raha hoon.",
+        "hi": "मैं {brand} का स्वचालित डिलीवरी सहायक हूँ। आपके {item} की डिलीवरी के बारे में लिख रहा हूँ।",
+        "ta": "நான் {brand}-இன் தானியங்கி டெலிவரி உதவியாளர். உங்கள் {item} டெலிவரி பற்றி எழுதுகிறேன்.",
+    },
+    "st_bot": {
+        "en": "I'm an automated assistant for {brand}, not a person.",
+        "hinglish": "Main {brand} ka automated assistant hoon, koi insaan nahi.",
+        "hi": "मैं {brand} का स्वचालित सहायक हूँ, कोई इंसान नहीं।",
+        "ta": "நான் {brand}-இன் தானியங்கி உதவியாளர், மனிதர் அல்ல.",
+    },
+    "st_scam": {
+        "en": "I understand the worry. This is a genuine message from {brand}'s automated delivery assistant about your {item} delivery.",
+        "hinglish": "Aapki chinta samajh sakta hoon. Yeh {brand} ke automated delivery assistant ka asli message hai, aapke {item} ki delivery ke baare mein.",
+        "hi": "आपकी चिंता समझता हूँ। यह {brand} के स्वचालित डिलीवरी सहायक का असली संदेश है, आपके {item} की डिलीवरी के बारे में।",
+        "ta": "உங்கள் கவலை புரிகிறது. இது {brand}-இன் தானியங்கி டெலிவரி உதவியாளரிடமிருந்து வரும் உண்மையான செய்தி, உங்கள் {item} டெலிவரி பற்றியது.",
+    },
+    "apology": {
+        "en": "I'm sorry about that, and I understand your frustration.",
+        "hinglish": "Aapko jo pareshani hui uske liye maaf kijiye, main aapki naraazgi samajhta hoon.",
+        "hi": "आपको जो परेशानी हुई उसके लिए क्षमा कीजिए, मैं आपकी नाराज़गी समझता हूँ।",
+        "ta": "உங்களுக்கு ஏற்பட்ட சிரமத்திற்கு வருந்துகிறேன், உங்கள் கோபம் புரிகிறது.",
+    },
     "clarify": {
         "en": "Sorry, I did not understand. Which day and time slot (morning, afternoon or evening) would you like?",
         "hinglish": "Maaf kijiye, main samajh nahi paya. Kaunsa din aur slot (subah, dopahar ya shaam) chahiye?",

@@ -21,6 +21,7 @@ from app.agent.resolve.dates import DateResolution, resolve_date
 from app.agent.resolve.intent import detect_confirmation, detect_opt_out
 from app.agent.resolve.payment import Payment, detect_payment, without_money_dates
 from app.agent.resolve.slots import resolve_slot
+from app.agent.resolve.smalltalk import Smalltalk, detect_smalltalk
 from app.agent.resolve.types import Confirmation, OptOut, Slot, Unknown
 
 PincodeState = Literal[
@@ -52,6 +53,7 @@ class SafeFields:
         False  # asked for a refund, discount or free delivery: we say we cannot, then ask again
     )
     claim_hint: Claim = "none"  # refusal, never_ordered or abuse, from the rules alone
+    smalltalk: Smalltalk = "none"  # hello, who, bot, scam: a fixed reply, no model
     time_hint: ClockHint = "none"  # mapped (slot came from a clock time), night, ask (am/pm unclear)
 
 
@@ -101,6 +103,7 @@ def resolve(text: str, today: date, pincodes: PincodeChecker | None = None) -> R
     conf, conf_rule = detect_confirmation(text)
     pay, pay_rule = detect_payment(text)
     claim, claim_rule = detect_claim(text)
+    talk, talk_rule = detect_smalltalk(text)
     addr = extract_address(text)
 
     pin: PincodeState
@@ -123,6 +126,7 @@ def resolve(text: str, today: date, pincodes: PincodeChecker | None = None) -> R
         ResolveDecision("confirmation", conf_rule, conf),
         ResolveDecision("payment", pay_rule, pay),
         ResolveDecision("claim", claim_rule, claim),
+        ResolveDecision("smalltalk", talk_rule, talk),
         ResolveDecision("pincode", "ADDR-PIN-STATUS-01", pin),
         *(ResolveDecision("address", r, "ok") for r in addr.rule_ids),
     ]
@@ -140,6 +144,7 @@ def resolve(text: str, today: date, pincodes: PincodeChecker | None = None) -> R
             claim_hint=claim,
             concession=detect_concession(text),
             time_hint=time_hint,
+            smalltalk=talk,
         ),
         addr.parts,
         tuple(decisions),

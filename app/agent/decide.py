@@ -193,8 +193,8 @@ def decide(
         if claim in ("refusal", "never_ordered"):
             return Action("propose_rto", why=claim)
         return _unclear(ctx, "offer_options")  # a refused case with no claim yet: ask why, offer the options
-    if claim == "off_topic":
-        return _unclear(ctx, "clarify")  # steer back to the question
+    if claim in ("off_topic", "complaint"):
+        return _unclear(ctx, "clarify")  # steer back to the question (a complaint is apologised for first)
     if tool not in BUILT:
         return Action("handoff", why=f"tool_not_built:{tool}")  # named, so the gap is countable
     if tool is not Tool.RESCHEDULE:
