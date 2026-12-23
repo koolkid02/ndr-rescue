@@ -84,7 +84,7 @@ def test_after_two_free_replies_in_a_row_the_fixed_question_comes_back() -> None
 
 
 def test_hindi_text_is_used_for_a_hindi_customer_and_english_is_not() -> None:
-    hi = "नमस्ते, मैं आपकी डिलीवरी में मदद करता हूँ। क्या हम एक दिन तय करें?"
+    hi = "नमस्ते, मैं स्वचालित डिलीवरी सहायक हूँ। क्या हम एक दिन तय करें?"
     e, cid = chat(ScriptedModel(hi, chat=True), lang="hi")
     assert e.say(cid, "नमस्ते, आप कौन हैं?") == [hi]
     e, cid = chat(ScriptedModel(FREE_TEXT, chat=True), lang="hi")

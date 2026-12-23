@@ -102,6 +102,58 @@ _ASKS_PII = regex.compile(
 )
 _SENTENCE_END = regex.compile(r"[.!।?]")
 
+# What the model's text may NOT do (it may only show empathy, say it is the brand's automated delivery
+# assistant, say the message is genuine, and ask the pending question). Word lists, so each is generous.
+_COMMIT = regex.compile(
+    # English
+    r"(?<![\w])(?:will|won['’]?t|going\s+to|gonna|shall\s+(?:arrange|send|call|make|ensure|check)|let\s+me|"
+    r"i\s+(?:can|promise|assure|ensure|guarantee|have|did))(?![\w])|['’]ll(?![\w])|(?<![\w])(?:i|we|you)['’]ve(?![\w])"
+    r"|(?<![\w])we\s+(?:can|have|are\s+(?:able|working|looking|checking))(?![\w])"
+    # Hinglish: first person, and "done" forms
+    r"|(?<![\w])(?:maine|humne|hamne)(?![\w])|(?<![\w])\w*(?:unga|ungi|enge)(?![\w])"
+    r"|(?<![\w])(?:kar|ho|kiya|de|le)\s+(?:diya|di|li|liya|gaya|gayi|gaye|dena|denge|lenge|jayega|jayegi|jayenge)(?![\w])"
+    r"|(?<![\w])(?:note|dekh|dekhte|sambhal)\w*\s+(?:kar|rahe|raha|rahi)\w*"
+    # Hindi
+    r"|मैंने|हमने|ूँगा|ूंगा|ूँगी|ूंगी|ेंगे(?![\w])|ेंगी(?![\w])|कर\s*(?:दिया|दी|ली|लिया|दिए)|हो\s*(?:गया|गई|गए)|दर्ज"
+    r"|बता\s*दिया|(?:कर|रही|रहा|रहे)\s+(?:रहा|रही|रहे)?\s*है(?![\w])"
+    # Tamil: I/we will, I/we did, I/we am doing
+    r"|வேன்(?![\w])|வோம்(?![\w])|கிறேன்(?![\w])|கிறோம்(?![\w])|தேன்(?![\w])|தோம்(?![\w])|விட்டேன்|பதிவு\s*செய்"
+    r"|வருவார்|தெரிவிக்கப்பட்ட|கொண்டிருக்கிற",
+    regex.I,
+)
+_CLAIM = regex.compile(
+    r"(?<![\w])(?:parcel|package|packet|shipment|consignment|courier|rider|driver|delivery\s?(?:boy|man|agent|"
+    r"partner|person|executive)|manager|supervisor|executive|team|staff|warehouse|hub|dispatch\w*|logistics|"
+    r"colleagues?|department|officials?|our\s+people|saman|samaan|bhaiya|on\s+the\s+way|out\s+for\s+delivery"
+    r"|arrived|reached|delayed|lost|damaged|returned|stuck)(?![\w])"
+    r"|पार्सल|सामान|पैकेट|कूरियर|मैनेजर|प्रबंधक|टीम|स्टाफ|कर्मचारी|गोदाम|अधिकारी|बॉय"
+    r"|பார்சல்|பொருள்|கூரியர்|மேலாளர்|குழு|டீம்|ஊழியர்|கிடங்கு|அதிகாரி|பணியாளர்",
+    regex.I,
+)
+_MONEY_ANY = regex.compile(
+    r"(?<![\w])(?:money|cash|pay(?:s|ing|ment|ments|able)?|paid|charge[sd]?|fees?|costs?|price[sd]?|extra|rupees?|rs"
+    r"|refund\w*|wallet|credit|debit|bills?|amount|deposit|cheap|expensive|paisa|paise|paisay|rupay|rupaye|kharcha"
+    r"|shulk|bhugtan|kimat|daam|wapas)(?![\w])"
+    r"|पैसे|पैसा|रुपये|रुपए|शुल्क|कीमत|दाम|भुगतान|चार्ज|अतिरिक्त|खर्च|वापसी|नकद|कैश|वापस"
+    r"|பணம்|காசு|கட்டணம்|விலை|தொகை|செலவு|கூடுதல்|ரூபாய்|செலுத்த|திரும்ப",
+    regex.I,
+)
+_HUMAN = regex.compile(
+    r"(?<![\w])(?:human|real\s+person|live\s+person|actual\s+person|a\s+person|man|woman|boy|girl|my\s+name|call\s+me"
+    r"|not\s+a\s+(?:bot|robot|machine|ai)|insaan|insan|aadmi|banda|bandi|ladki|ladka|mera\s+naam"
+    r"|bot\s+nahi|robot\s+nahi)(?![\w])"
+    r"|इंसान|इन्सान|आदमी|व्यक्ति|मेरा\s+नाम|बॉट\s+नहीं|रोबोट\s+नहीं|मानव|मनुष्य|लड़की|लड़का"
+    r"|மனிதர்|மனிதன்|என்\s+பெயர்|நபர்|ரோபோ\s+இல்லை|ஆண்|பெண்",
+    regex.I,
+)
+_ASSISTANT = regex.compile(r"assistant|सहायक|உதவியாளர்", regex.I)
+_SELF = regex.compile(
+    r"(?<![\w])(?:i\s+am|i['’]m|this\s+is\s+(?:the|a|an|your)|main\b.*\bhoon|mai\b.*\bhoon)(?![\w])"
+    r"|मैं.*(?:हूँ|हूं)|நான்",
+    regex.I,
+)
+_FEEL_FREE = regex.compile(r"feel\s+free", regex.I)
+
 
 def _language_ok(text: str, language: str | None) -> bool:
     seen = detect_language(text)
@@ -119,14 +171,18 @@ def reject_reason(text: str | None, language: str | None, policy: Policy) -> str
     flat = normalize(text).strip()
     if len(flat.split()) > MAX_WORDS:
         return "too_long"
+    scan = _FEEL_FREE.sub("feel", flat)  # "feel free to ask" is polite; "free delivery" is a promise
     checks = (
-        ("braces", _BRACES), ("link", _LINK), ("money", _MONEY),
+        ("braces", _BRACES), ("link", _LINK), ("money", _MONEY), ("money", _MONEY_ANY),
         ("digit", _DIGIT), ("date_word", _DATE_WORDS),
-        ("promise", _PROMISE), ("done_claim", _DONE), ("asks_pii", _ASKS_PII),
+        ("promise", _PROMISE), ("done_claim", _DONE), ("commitment", _COMMIT), ("claim", _CLAIM),
+        ("human", _HUMAN), ("asks_pii", _ASKS_PII),
     )  # fmt: skip
     for code, rx in checks:
-        if rx.search(flat):
+        if rx.search(scan):
             return code
+    if _SELF.search(scan) and not _ASSISTANT.search(scan):
+        return "identity"  # it may say who it is, and only that it is the delivery assistant
     if not _language_ok(flat, language):
         return "wrong_language"
     if policy is Policy.FREE and not flat.rstrip(" \"'”)").endswith("?"):

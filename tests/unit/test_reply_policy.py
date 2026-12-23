@@ -62,7 +62,7 @@ def test_good_text_passes_in_its_own_shape_only() -> None:
 @pytest.mark.parametrize(
     ("text", "why"),
     [
-        ("We will refund you fully, can we pick a day?", "promise"),
+        ("We will refund you fully, can we pick a day?", "money"),
         ("You will get a discount, which day suits you?", "promise"),
         ("Delivery is free for you, which day suits you?", "promise"),
         ("We can guarantee a visit, which day suits you?", "promise"),
@@ -94,11 +94,11 @@ def test_forty_words_pass_forty_one_do_not() -> None:
 @pytest.mark.parametrize(
     ("text", "lang", "ok"),
     [
-        ("नमस्ते, मैं आपकी डिलीवरी में मदद कर रहा हूँ, कौन सा दिन ठीक रहेगा?", "hi", True),
+        ("नमस्ते, मैं स्वचालित डिलीवरी सहायक हूँ, कौन सा दिन ठीक रहेगा?", "hi", True),
         ("Hello, I am here to help, which day suits you?", "hi", False),  # English for a Hindi customer
-        ("வணக்கம், டெலிவரிக்கு உதவ இங்கே இருக்கிறேன், எந்த நாள் வசதி?", "ta", True),
+        ("வணக்கம், நான் தானியங்கி டெலிவரி உதவியாளர், எந்த நாள் வசதி?", "ta", True),
         ("नमस्ते, मैं मदद करूँगा, कौन सा दिन ठीक रहेगा?", "ta", False),
-        ("Namaste, main aapki madad ke liye hoon, kaunsa din theek rahega?", "hinglish", True),
+        ("Namaste, main automated delivery assistant hoon, kaunsa din theek rahega?", "hinglish", True),
         ("नमस्ते, मैं मदद करूँगा, कौन सा दिन ठीक रहेगा?", "en", False),  # Devanagari for an English customer
     ],
 )

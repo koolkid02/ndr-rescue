@@ -57,3 +57,74 @@ def test_polite_and_wide_forms_of_stop_are_a_stop(text: str) -> None:
 @pytest.mark.parametrize("text", NOT_STOPS)
 def test_anger_timing_and_other_things_are_not_a_stop(text: str) -> None:
     assert detect_opt_out(text)[0] != "opt_out", text
+
+
+# Asking to be contacted another way, or not to contact someone else, is not a STOP.
+NOT_STOPS_CHANNEL = [
+    # English
+    "don't call, message me",
+    "please don't call me, just text me",
+    "don't message my wife, message me",
+    "do not contact my husband, whatsapp me instead",
+    "don't text him, text me",
+    # Hinglish
+    "call mat karo, mujhe message karo",
+    "meri wife ko message mat bhejo, mujhe bhejo",
+    "mere pati ko message mat karna, mujhe whatsapp karo",
+    # Hindi
+    "कॉल मत करो, मुझे मैसेज करो",
+    "मेरी पत्नी को मैसेज मत भेजिए, मुझे भेजिए",
+    "पापा को संदेश मत भेजना, मुझे संदेश भेजिए",
+    # Tamil
+    "எனக்கு கால் பண்ணாதீர்கள், மெசேஜ் அனுப்புங்கள்",
+    "என் மனைவிக்கு மெசேஜ் அனுப்பாதீர்கள், எனக்கு அனுப்புங்கள்",
+    "அம்மாவுக்கு செய்தி அனுப்பாதீர்கள், எனக்கு செய்தி அனுப்புங்கள்",
+]
+
+
+@pytest.mark.parametrize("text", NOT_STOPS_CHANNEL)
+def test_a_channel_preference_or_a_third_party_is_not_a_stop(text: str) -> None:
+    assert detect_opt_out(text)[0] != "opt_out", text
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "don't call me, don't message me either",
+        "मुझे कॉल मत करो, मैसेज भी मत भेजो",
+        "no calls and no messages, please",
+    ],
+)
+def test_refusing_every_channel_is_still_a_stop(text: str) -> None:
+    assert detect_opt_out(text)[0] == "opt_out", text
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "bhai message mat bhejo",
+        "bhai, mujhe message mat bhejna",
+        "भाई मैसेज मत भेजो",
+        "भैया संदेश मत भेजिए",
+        "தம்பி மெசேஜ் அனுப்பாதீங்க",
+        "அண்ணா செய்தி அனுப்பாதீர்கள்",
+        "brother please don't message me",
+        "bro, no more messages",
+        "sir don't send me messages",
+    ],
+)
+def test_an_address_form_like_bhai_or_brother_is_not_a_third_party(text: str) -> None:
+    assert detect_opt_out(text)[0] == "opt_out", text  # unmarked relatives are how people speak to us
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "bhai ko message mat bhejo, mujhe bhejo",
+        "भाई को मैसेज मत भेजो, मुझे भेजो",
+        "தம்பிக்கு மெசேஜ் அனுப்பாதீர்கள், எனக்கு அனுப்புங்கள்",
+        "don't message my brother, message me",
+    ],
+)
+def test_a_marked_relative_is_a_third_party(text: str) -> None:
+    assert detect_opt_out(text)[0] != "opt_out", text
