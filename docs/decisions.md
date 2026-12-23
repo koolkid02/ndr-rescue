@@ -292,3 +292,6 @@ The pin cuts bad pincodes and typing, so the loop guard rarely fires; it does no
   count as "did not understand" and does not turn the next fixed question into its shorter wording.
 - Approved facts the model gets: brand and item name, the language, the last question asked. No amount.
 - Cost: the call now returns text, so output tokens rise (max 200); compare cost and latency in the eval.
+- **Review fix:** the model was told "last question asked: none" for the first message and after any FREE reply, so
+  it could not steer back. `Conversation.pending_key` now holds the question still waiting for an answer (kept by
+  a FREE reply), and the opening question comes from the NDR reason (`OPENING_QUESTION`).

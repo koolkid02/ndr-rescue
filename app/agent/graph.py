@@ -201,7 +201,7 @@ def build_graph(rt: Runtime) -> Any:
                 case_for_model(
                     reason_code=conv.reason_code,
                     stage=conv.stage,
-                    last_key=conv.last_key,
+                    last_key=conv.pending_key or conv.last_key,
                     partial_day=conv.partial_day,
                     partial_slot=conv.partial_slot,
                     booked=(conv.booked.day, conv.booked.slot) if conv.booked else None,
@@ -369,6 +369,10 @@ def build_graph(rt: Runtime) -> Any:
                 else:
                     template, shown = compose(rt, conv, key, extra)
                     used = Policy.FIXED
+            if used is Policy.FREE:
+                conv.pending_key = conv.pending_key or key  # the model steered back to it: still pending
+            elif asked != "handoff":
+                conv.pending_key = asked
             conv.free_streak = conv.free_streak + 1 if used is Policy.FREE else 0
             if used is Policy.FREE and state["action"].why == "no_usable_details":
                 conv.unclear = max(0, conv.unclear - 1)  # an answered chat is not a miss

@@ -64,6 +64,7 @@ class Conversation:
     turns: list[tuple[str, str, str]] = field(
         default_factory=list
     )  # (kind, date, slot) per customer turn: tags, never text
+    pending_key: str | None = None  # the question still waiting for an answer: a model-written reply keeps it
     free_streak: int = 0  # model-written (FREE) replies in a row; two, and the fixed question comes back
     awaiting_city: bool = False  # we just asked for the city: a short plain reply is that city
 

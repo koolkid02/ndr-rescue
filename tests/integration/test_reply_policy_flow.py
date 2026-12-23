@@ -110,3 +110,18 @@ def test_a_confirmation_a_return_and_a_stop_are_always_fixed() -> None:
 def test_a_failed_model_call_uses_the_fixed_reply() -> None:
     e, cid = chat(ScriptedModel(FREE_TEXT, chat=True, status="timeout"))
     assert FIXED_CLARIFY in e.say(cid, CHAT)[0]
+
+
+def test_the_model_is_told_which_question_is_pending_even_for_the_first_message_and_after_a_free_reply() -> (
+    None
+):
+    m = ScriptedModel(FREE_TEXT, chat=True)
+    e, cid = chat(m)
+    e.say(cid, CHAT)
+    e.say(cid, "and who exactly runs this?")
+    first, second = (str(r.case.last_question) for r in m.seen)  # type: ignore[attr-defined]
+    assert first == "which day and slot" and second == "which day and slot"  # never "none"
+    cod = ScriptedModel(FREE_TEXT, chat=True)
+    e2, c2 = chat(cod, reason="COD_NOT_READY")
+    e2.say(c2, CHAT)
+    assert cod.seen[0].case.last_question == "pay online instead"  # type: ignore[attr-defined]

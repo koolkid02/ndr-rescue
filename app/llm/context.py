@@ -45,6 +45,13 @@ QUESTIONS = {
 }  # fmt: skip
 
 
+# the question the opening asks, by NDR reason, until a later reply asks another
+OPENING_QUESTION = {
+    "CUSTOMER_NOT_REACHABLE": "ask_when", "FUTURE_DELIVERY_REQUESTED": "ask_when",
+    "CUSTOMER_REFUSED": "offer_options", "COD_NOT_READY": "offer_prepaid",
+}  # fmt: skip
+
+
 @dataclass(frozen=True)
 class CaseSummary:
     """Every field is a code-owned value: a stage name, a reply key, a date, a slot, a language code."""
@@ -94,7 +101,7 @@ def case_for_model(
         return None  # no history and no summary: the model sees nothing of an address case
     return CaseSummary(
         stage=stage,
-        last_question=QUESTIONS.get(last_key or "", "none"),
+        last_question=QUESTIONS.get(last_key or OPENING_QUESTION.get(reason_code, ""), "none"),
         day=partial_day.isoformat() if partial_day else "",
         slot=partial_slot or "",
         booked=f"{booked[0].isoformat()} {booked[1]}" if booked else "no",
