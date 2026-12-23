@@ -59,7 +59,7 @@ def test_takeover_stops_the_agent_and_a_second_desk_user_is_refused() -> None:
     assert row["state"] == "handoff" and row["assigned_to"] == "asha"
 
 
-def test_a_desk_reply_is_masked_before_it_is_stored() -> None:
+def test_a_desk_reply_is_masked_in_the_trail_and_kept_raw_only_in_the_pii_table() -> None:
     env = _env()
     cid = env.start()["conversation_id"]
     _post(env, f"/cases/{cid}/takeover")
@@ -68,10 +68,18 @@ def test_a_desk_reply_is_masked_before_it_is_stored() -> None:
     msgs = _get(env, f"/cases/{cid}").json()["messages"]
     desk = [m for m in msgs if m["sender"] == "desk"]
     assert len(desk) == 1 and "9876543210" not in (desk[0]["text"] or "")
-    stored = env.app.state.conn.execute(
-        "SELECT COUNT(*) FROM pii_messages pm JOIN messages m ON m.id = pm.message_id WHERE m.sender = 'desk'"
-    ).fetchone()
-    assert stored == (0,)  # the raw desk text is not kept anywhere
+    conn = env.app.state.conn
+    assert conn.execute("SELECT COUNT(*) FROM messages WHERE masked_text LIKE '%9876543210%'").fetchone() == (
+        0,
+    )
+    # the raw text is kept in the PII table only, so the customer's own chat page can show it as written
+    raw = conn.execute(
+        "SELECT pm.raw_text FROM pii_messages pm JOIN messages m ON m.id = pm.message_id WHERE m.sender = 'desk'"
+    ).fetchall()
+    assert raw == [("I will ring 9876543210 tomorrow",)]
+    assert conn.execute(
+        "SELECT COUNT(*) FROM audit_events WHERE safe_details_json LIKE '%9876543210%'"
+    ).fetchone() == (0,)
 
 
 def test_metrics_count_contacted_rescued_and_time_to_resolve() -> None:
