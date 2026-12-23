@@ -16,7 +16,7 @@ from app.agent.routing import BUILT, Tool, address_claim, route
 
 Kind = Literal[
     "opt_out", "handoff", "handoff_change", "propose", "write", "ask_when", "ask_day", "ask_slot",
-    "invalid_date", "clarify", "ack_booked", "checking", "no_reply",
+    "invalid_date", "clarify", "ack_booked", "checking", "pincode_pending", "no_reply",
     "confirm_address", "address_as_is", "ask_address", "bad_pincode", "pincode_not_served",
     "confirm_new_address", "address_write", "address_settle",
     "offer_options", "propose_rto", "rto_write", "soft_stop",
@@ -288,7 +288,9 @@ def _address_progress(ctx: Context, view: AddressView) -> Action:
             why=view.pincode_problem,
         )
     if view.pincode_problem == "unverified":
-        return Action("checking", why="pincode_unverified")  # the TMS could not answer: never guessed
+        return Action(
+            "pincode_pending", why="pincode_unverified"
+        )  # TMS down: kept, checked again, never guessed
     if view.missing:
         return Action("ask_address", why="missing:" + ",".join(view.missing))
     return Action("confirm_new_address", why="ready")

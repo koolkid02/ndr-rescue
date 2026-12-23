@@ -77,6 +77,7 @@ class Runtime:
     cutoffs: Cutoffs = DEFAULT_CUTOFFS
     stop_confidence: float = 0.85
     free_replies: bool = False
+    notify: Callable[[str, list[str]], None] | None = None  # shows the customer what the background pass says
 
     def today(self) -> date:
         return today_ist(self.clock())
@@ -309,6 +310,8 @@ def build_graph(rt: Runtime) -> Any:
                     keys.append(("done", {"date": fmt_date(conv.booked.day), "slot": conv.booked.slot}))
             case "checking":
                 keys.append(("checking", {}))
+            case "pincode_pending":
+                keys.append(("pincode_pending", {}))
             case ("confirm_address" | "address_as_is" | "ask_address" | "bad_pincode" | "pincode_not_served"
                   | "confirm_new_address" | "address_write" | "address_settle"):  # fmt: skip
                 keys += address_actions.run(
@@ -619,11 +622,25 @@ def _settle(rt: Runtime, conv: Conversation) -> None:
         _booked(rt, conv)
 
 
+def _pincode_recheck(rt: Runtime, conv: Conversation) -> None:
+    """Ask the TMS again about a pincode it could not check; if it answers, move the conversation on, put the
+    next message (the address to confirm, or what is missing) in the thread, and push it to the channel."""
+    keys = address_actions.recheck_in_background(rt, conv, handoff)
+    texts: list[str] = []
+    for key, extra in keys:
+        template, shown = compose(rt, conv, key, extra)
+        db.add_agent_message(rt.conn, conv.case_id, template, conv.language, rt.clock(), rendered=shown)
+        texts.append(shown)
+    if texts and rt.notify is not None:
+        rt.notify(conv.case_id, texts)
+
+
 def settle(rt: Runtime, conv: Conversation) -> None:
     """The background pass for one conversation: settle each write this case left unsure, with this
     case's own client, and bring the conversation in line with what the TMS shows. Sends nothing: the
     customer's next message gets the answer from the updated state."""
     cid = conv.case_id
+    _pincode_recheck(rt, conv)
     conv.optout.recover(cid)
     booking = conv.writer.recover(cid)
     if conv.stage == "writing" and conv.pending is not None:

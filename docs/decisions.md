@@ -362,3 +362,14 @@ The pin cuts bad pincodes and typing, so the loop guard rarely fires; it does no
   moment wins; the WhatsApp push checks again. The console marks the case "Customer opted out" and disables the box.
 - A rescue that was confirmed (a succeeded TMS write) stays a rescue and the case stays resolved if the customer sends
   STOP afterwards. Opted out is counted separately, from the opt-out table (customers, not outcomes).
+
+## D26. A pincode the TMS could not check (2026-12-23)
+- The typed address and pincode are kept (`conv.pin_unverified`); the customer is told it will be checked again and is
+  never asked for that pincode again. The check is repeated on the next message and by the background loop. Once
+  verified the address is shown with "Reply YES" (or what is still missing is asked for); if the TMS says it is not
+  served the pincode is dropped and a new one is asked for. Nothing is written until the customer says YES to the
+  shown address, and the writer checks the pincode again before it writes.
+- The background pass puts its message in the customer's thread and pushes it through the channel (WhatsApp) if one is
+  linked (`on_system_message`). A hook tester, who only sees replies to their own messages, gets it on their next one.
+- `scripts/live_check.py` now asks the TMS for a serviceable pincode before the address flow and prints what the bot
+  said when a flow fails (scrubbed of the key).

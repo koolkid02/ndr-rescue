@@ -36,6 +36,8 @@ class Local(live.Run):  # type: ignore[name-defined, misc]
     def _call(
         self, url: str, body: dict[str, Any] | None = None, headers: dict[str, str] | None = None
     ) -> Any:
+        if url.endswith("/health"):
+            return self.env.http.get("/health").json()
         if url.startswith("http://app"):
             r = self.env.http.post(url.removeprefix("http://app"), json=body)
             if r.status_code != 200:
@@ -158,3 +160,36 @@ def test_other_errors_are_not_retried() -> None:
     with pytest.raises(live.HttpFailure):
         run.shipment("A1")
     assert run.waits == []
+
+
+def test_the_pincode_is_picked_by_asking_the_tms_first() -> None:
+    e = world()
+    run = Local(e, pincode="")
+    e.fake.serviceable.clear()
+    e.fake.serviceable.add("400013")  # the only one this TMS serves, and the 4th candidate
+    assert run.pick_pincode() == "400013"
+    assert run.address("A2")  # the address flow then uses it and passes
+    assert e.fake.address("A2")["pincode"] == "400013"
+    e.fake.serviceable.clear()
+    with pytest.raises(live.Failure, match="no serviceable pincode"):
+        run.pick_pincode()
+    with pytest.raises(live.Failure, match="is not"):
+        run.pick_pincode("999999")  # asked for, but the TMS does not serve it
+
+
+def test_a_failed_flow_prints_what_the_bot_said_and_never_the_key(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    class Quiet(Local):
+        def _call(self, url: str, body: Any = None, headers: Any = None) -> Any:
+            if body and "text" in body:  # the bot answers, but nothing is booked
+                return {"messages": [{"text": f"Sorry, I did not understand. ({KEY})"}]}
+            return super()._call(url, body, headers)
+
+    e = world()
+    monkeypatch.setattr(live, "Run", lambda *a, **k: Quiet(e))
+    monkeypatch.setenv("TMS_API_KEY", KEY)
+    code = live.main(["http://app", "--reschedule", "A1"])
+    out = capsys.readouterr().out
+    assert code == 1 and "FAIL  reschedule" in out and "did not understand" in out and "bot:" in out
+    assert KEY not in out and "<key>" in out

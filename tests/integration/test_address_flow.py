@@ -204,7 +204,7 @@ def test_when_the_tms_cannot_check_a_pincode_nothing_is_guessed() -> None:
     cid = e.start()["conversation_id"]
     e.say(cid, "No")
     e.fake.inject("pincode", *["500"] * 5)
-    assert "checking" in e.say(cid, "pincode 560038")[0]
+    assert "try again" in e.say(cid, "pincode 560038")[0]  # kept, and checked again later
     assert e.fake.address_updates(AWB) == 0
 
 
