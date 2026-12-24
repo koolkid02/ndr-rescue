@@ -6,6 +6,7 @@ Every failure becomes an IntentResult with a status; nothing here raises into th
 
 from __future__ import annotations
 
+import hashlib
 import json
 import time
 import urllib.error
@@ -50,6 +51,8 @@ SYSTEM = (
     "paying, 'money back', 'nothing extra'); mention a date, day, time, amount, link, address, phone number "
     "or name. 'Feel free to ask' is fine. Answer with JSON only."
 )
+
+PROMPT_VERSION = hashlib.sha256(SYSTEM.encode()).hexdigest()[:8]  # changes whenever the system prompt does
 
 
 def _urllib_post(url: str, headers: dict[str, str], body: bytes, timeout: float) -> tuple[int, bytes]:
@@ -168,6 +171,7 @@ class GeminiClassifier:
                 retry,
                 text=text,
                 chat=chat,
+                prompt_version=PROMPT_VERSION,
             )
 
         body = self._body(req)

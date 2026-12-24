@@ -24,7 +24,7 @@ from app.agent.service import (
     DeskFields,
 )
 from app.config import Settings
-from app.console import queries
+from app.console import ai_health, queries
 
 PAGE = Path(__file__).parent / "page.html"
 Outcome = Literal["reattempt", "address_update", "prepaid", "rto", "closed_politely", "no_reply"]
@@ -88,6 +88,21 @@ def install(app: FastAPI, settings: Settings, service: ConversationService) -> N
             saving=(settings.saving_per_rescue_min, settings.saving_per_rescue_max),
             cost_target=settings.cost_target_per_rescue,
         )
+
+    @router.get("/ai-health")
+    def health(
+        _: str = Depends(desk_user),
+        window: Annotated[Literal["hour", "day", "all", "restart"], Query()] = "day",
+        include_demo: bool = False,
+    ) -> dict[str, object]:
+        now, started = service.now(), service.started_at
+        return {
+            "live": ai_health.live(conn, window, now, started, include_demo=include_demo),
+            "scores": ai_health.scores(),
+            "failures": ai_health.recent_failures(
+                conn, now, started, window=window, include_demo=include_demo
+            ),
+        }
 
     @router.post("/demo")
     def demo(_: str = Depends(desk_user)) -> dict[str, object]:

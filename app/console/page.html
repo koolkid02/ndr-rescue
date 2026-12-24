@@ -40,6 +40,8 @@
   .tl { font-size:12px; color:var(--mute); } .tl div { padding:2px 0; border-bottom:1px dashed var(--line); }
   .row { display:flex; flex-wrap:wrap; gap:8px; } textarea { width:100%; min-height:56px; }
   .err { color:var(--bad); } .hint { color:var(--mute); font-size:12px; }
+  .tabs { margin-left:auto; display:flex; gap:6px; } h2 { font-size:14px; margin:0 0 6px; }
+  td.num, th.num { text-align:right; } tr.link { cursor:pointer; } .na { color:var(--mute); font-style:italic; }
 </style>
 </head>
 <body>
@@ -52,8 +54,20 @@
   <button id="delivered" title="Ask the TMS which rescued shipments were delivered">Refresh delivered</button>
   <label class="hint"><input id="f_demo" type="checkbox"> Include demo cases in the numbers</label>
   <span id="status" class="hint"></span>
+  <nav class="tabs"><button id="tab_cases" class="primary">Cases</button><button id="tab_ai">AI health</button></nav>
 </header>
-<main>
+<main id="view_ai" style="display:none">
+  <div class="filters">
+    <select id="ai_window"><option value="hour">Last hour</option><option value="day" selected>Last 24 hours</option>
+      <option value="all">All time</option><option value="restart">Since last restart</option></select>
+    <label><input id="ai_demo" type="checkbox"> Include demo cases</label>
+    <span id="ai_since" class="hint"></span>
+  </div>
+  <section id="ai_live"></section>
+  <section class="card" style="padding:10px 12px"><h2>Test scores (from evals/history.jsonl, totals only)</h2><div id="ai_scores"></div></section>
+  <section class="card" style="padding:10px 12px"><h2>Recent failures (no message text)</h2><div id="ai_failures"></div></section>
+</main>
+<main id="view_cases">
   <section id="metrics"></section>
   <section id="kpis" class="card" style="padding:10px 12px"></section>
   <div class="filters">
@@ -180,7 +194,62 @@ async function drawDetail(id, quiet) {
     el("h2", "", "Timeline"), tl, el("h2", "", "Desk"), actions, ta, send, closeRow, fieldsRow);
 }
 $("connect").onclick = () => { store.set("token", $("token").value); store.set("desk", $("desk").value);
-  clearInterval(timer); refresh(); timer = setInterval(refresh, 5000); };
+  clearInterval(timer); (tab === "ai" ? refreshAi : refresh)(); timer = setInterval(() => (tab === "ai" ? refreshAi : refresh)(), 5000); };
+/* ---------------------------------------------------------------- AI health tab */
+const pct = (v) => v == null ? "–" : v + "%";
+const ms = (v) => v == null ? "–" : Math.round(v) + " ms";
+function table(head, rows, onclick) {
+  const t = el("table"), hr = el("tr"); head.forEach((h) => hr.append(el("th", "", h))); t.append(hr);
+  for (const r of rows) { const tr = el("tr", onclick ? "link" : ""); if (onclick) tr.onclick = () => onclick(r);
+    r.cells.forEach((c) => { const td = el("td", c === "not run" ? "na" : "", c); tr.append(td); }); t.append(tr); }
+  return t;
+}
+function drawAi(d) {
+  const L = d.live;
+  $("ai_since").textContent = (L.window === "restart" ? "Since last restart: " : "Process started: ") +
+    when(L.process_started_at) + (L.since && L.window !== "restart" ? " · window from " + when(L.since) : "");
+  const cards = [["Handled by rules", pct(L.handled_by_rules_pct)], ["Customer messages", L.turns],
+    ["Model calls", L.model_calls + " (" + L.model_attempts + " reached the model)"],
+    ["Failure rate", pct(L.failure_rate_pct)], ["Speed median", ms(L.latency_ms.median)], ["Speed p95", ms(L.latency_ms.p95)],
+    ["Cost", inr(L.cost_inr)], ["Replies rejected", L.rejected_replies.total]];
+  const grid = el("div", ""); grid.id = "metrics";
+  grid.append(...cards.map(([l, v]) => { const x = el("div", "m"); x.append(el("b", "", v), el("span", "", l)); return x; }));
+  const byType = Object.entries(L.failures).map(([k, v]) => ({ cells: [k, v.count, v.rate_pct + "%"] }));
+  const byWhy = Object.entries(L.rejected_replies.by_reason).map(([k, v]) => ({ cells: [k, v] }));
+  const box = el("div", "card"); box.style.padding = "10px 12px";
+  box.append(el("h2", "", "Failures by type (share of model calls)"),
+    byType.length ? table(["Type", "Count", "Rate"], byType) : el("div", "hint", "No failures in this window."),
+    el("h2", "", "Rejected model replies, by reason"),
+    byWhy.length ? table(["Reason", "Count"], byWhy) : el("div", "hint", "None in this window."));
+  $("ai_live").replaceChildren(grid, box);
+  const S = d.scores, sc = $("ai_scores");
+  if (!S.runs.length) { sc.replaceChildren(el("div", "na", "not run")); }
+  else {
+    const langs = ["en", "hinglish", "hi", "ta", "ALL"];
+    const cell = (s, k) => s == null || s[k] == null ? "not run" : s[k] + "%";
+    sc.replaceChildren(table(["Date", "Commit", "Model", "Prompt", "Dataset", "n", ...langs.map((k) => "Rules " + k), ...langs.map((k) => "Model " + k)],
+      S.runs.map((r) => ({ cells: [when(r.date), r.commit + (r.dirty ? "+" : ""), r.model, r.prompt_version, r.dataset, r.n,
+        ...langs.map((k) => cell(r.rules_only, k)), ...langs.map((k) => cell(r.with_model, k))] }))));
+  }
+  $("ai_failures").replaceChildren(d.failures.length ? table(["AWB", "When", "Failure", "What the bot did instead"],
+    d.failures.map((f) => ({ id: f.case_id, cells: [f.awb, when(f.at), f.type, f.instead] })),
+    (r) => { selected = r.id; showTab("cases"); drawDetail(r.id); refresh(); }) : el("div", "hint", "No failures in this window."));
+}
+async function refreshAi() {
+  try {
+    const q = "?window=" + $("ai_window").value + ($("ai_demo").checked ? "&include_demo=true" : "");
+    drawAi(await api("/ai-health" + q));
+    $("status").textContent = "Live · " + new Date().toLocaleTimeString(); $("status").className = "hint";
+  } catch (e) { $("status").textContent = e.status === 401 ? "Wrong token" : e.message; $("status").className = "err"; }
+}
+let tab = "cases";
+function showTab(name) {
+  tab = name; $("view_cases").style.display = name === "cases" ? "" : "none"; $("view_ai").style.display = name === "ai" ? "" : "none";
+  $("tab_cases").className = name === "cases" ? "primary" : ""; $("tab_ai").className = name === "ai" ? "primary" : "";
+  name === "ai" ? refreshAi() : refresh();
+}
+$("tab_cases").onclick = () => showTab("cases"); $("tab_ai").onclick = () => showTab("ai");
+$("ai_window").addEventListener("input", refreshAi); $("ai_demo").addEventListener("input", refreshAi);
 $("demo").onclick = async () => { try { const r = await api("/demo", { method: "POST" }); $("status").textContent = r.cases.length + " demo cases created (labelled DEMO)"; refresh(); } catch (e) { $("status").textContent = e.message; $("status").className = "err"; } };
 $("delivered").onclick = async () => { try { const r = await api("/refresh-delivery", { method: "POST" }); $("status").textContent = "Checked " + r.checked + ", delivered " + r.delivered; refresh(); } catch (e) { $("status").textContent = e.message; $("status").className = "err"; } };
 for (const id of ["q", "f_state", "f_reason", "f_language", "f_outcome", "f_desk", "f_demo"]) $(id).addEventListener("input", refresh);

@@ -24,11 +24,13 @@ from app.agent.resolve.resolver import resolve
 from app.agent.routing import address_claim, route
 from app.config import Settings
 from app.llm.context import case_for_model
+from app.llm.gemini import PROMPT_VERSION
 from app.llm.intent import IntentRequest
 from app.main import build_classifier
 from app.privacy.masker import TurnResult, mask_turn
 from app.privacy.model_gate import Purpose, address_detected, customer_text_for_model
 from app.privacy.places import has_possible_name
+from evals.history import append_run
 
 SAMPLES = Path(__file__).resolve().parents[1] / "tests" / "data_provided" / "sample_conversations.jsonl"
 GOLD = {"reattempt": "reschedule", "address_update": "address", "prepaid": "payment", "rto": "refusal",
@@ -178,6 +180,11 @@ def main() -> int:
         report["note"] = "no model configured (LLM_PROVIDER is none): rules-only baseline"
     report["first_wrong"] = [list(w) for w in wrong[:25]]  # ids and labels only, never text
     print(json.dumps(report, indent=1))
+    settings = Settings.from_env()
+    append_run(  # totals only: see evals/history.py
+        "samples", len(rows), table("rules"), table("model") if clf is not None else None,
+        model=settings.llm_model, prompt_version=PROMPT_VERSION,
+    )  # fmt: skip
     out = Path(__file__).parent / "results"
     out.mkdir(exist_ok=True)
     (out / "intent_eval.json").write_text(json.dumps(report, indent=1))

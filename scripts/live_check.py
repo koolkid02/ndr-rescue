@@ -86,6 +86,7 @@ class Run:
             pincode,
         )
         self.sleep: Any = time.sleep
+        self.now: Any = lambda: datetime.now(IST)  # the clock the reschedule flow picks its day from
         self.chat: list[tuple[str, str]] = []  # this flow's messages, to show what the bot said if it fails
         self.read_retries = 0  # how many times a TMS read had to be tried again (shown in the output)
 
@@ -184,7 +185,7 @@ class Run:
 
     # -------------------------------------------------------------- the five flows
     def reschedule(self, awb: str) -> str:
-        day = datetime.now(IST).date() + timedelta(days=1)
+        day = self.now().date() + timedelta(days=1)
         if day.weekday() == 6:  # never a Sunday
             day += timedelta(days=1)
         before = self.shipment(awb)

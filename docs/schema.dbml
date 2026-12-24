@@ -183,4 +183,5 @@ Table llm_calls {
   latency_ms integer
   status text [not null]
   created_at text [not null]
+  prompt_version text [note: 'a short hash of the system prompt that wrote this call']
 }

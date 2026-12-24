@@ -9,6 +9,7 @@ RUN useradd --create-home --uid 10001 app && mkdir /data && chown app /data
 WORKDIR /srv
 COPY --from=build /srv/.venv /srv/.venv
 COPY app ./app
+COPY evals/history.jsonl ./evals/history.jsonl
 ENV PATH="/srv/.venv/bin:$PATH" DB_PATH=/data/ndr.db PYTHONUNBUFFERED=1
 USER app
 VOLUME /data

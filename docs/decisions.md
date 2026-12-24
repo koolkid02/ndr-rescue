@@ -373,3 +373,19 @@ The pin cuts bad pincodes and typing, so the loop guard rarely fires; it does no
   linked (`on_system_message`). A hook tester, who only sees replies to their own messages, gets it on their next one.
 - `scripts/live_check.py` now asks the TMS for a serviceable pincode before the address flow and prints what the bot
   said when a flow fails (scrubbed of the key).
+
+## D27. AI health tab (2026-12-24)
+- **Live** numbers come from the database for a window (last hour, 24 hours, all, or since the last restart; demo
+  cases left out unless ticked): customer messages, the share handled by rules (messages with no model attempt),
+  model calls and failures by type (ok is not a failure; timeout, error, invalid, low_confidence, circuit_open and
+  skipped are), median and nearest-rank p95 speed of attempts, cost in rupees, and rejected model replies by reason.
+  The definitions are in `app/console/ai_health.py` and tested by hand-computed cases. No message text is read.
+- **Test scores** are read only from `evals/history.jsonl` (committed, one line per run, totals only: date, commit,
+  model, prompt version, dataset, scores by language, with and without the model). Each eval script appends a line when
+  it finishes (`evals/history.py`; `EVAL_HISTORY=off` skips it). Missing file, no rows, or a run without the model all
+  show "not run": nothing is made up. The file starts empty.
+- **Recent failures**: AWB, failure type and what the bot did instead (from the turn's decision), newest first; a click
+  opens the case. No message text.
+- **Prompt version**: an 8-character hash of the system prompt, saved on every model call (migration 0004,
+  `llm_calls.prompt_version`) and in every history line, so it changes whenever the prompt does.
+- **CI**: `.github/workflows/ci.yml` runs the tests, ruff (lint and format) and mypy on every push and pull request.
