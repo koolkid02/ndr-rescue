@@ -1,0 +1,60 @@
+{"id": "HELD-en-01", "lang": "en", "reason": "CUSTOMER_NOT_REACHABLE", "kind": "reschedule", "turns": ["Sorry, I was in a meeting. Wednesday morning works", "yes"], "expect": {"book": [2, "morning"]}}
+{"id": "HELD-en-02", "lang": "en", "reason": "CUSTOMER_NOT_REACHABLE", "kind": "reschedule", "turns": ["can someone come by tomorrow after 5 in the evening", "yes please"], "expect": {"book": [1, "evening"]}}
+{"id": "HELD-en-03", "lang": "en", "reason": "CUSTOMER_NOT_REACHABLE", "kind": "changed mind", "turns": ["tomorrow morning", "no, make it afternoon", "yes"], "expect": {"book": [1, "afternoon"]}}
+{"id": "HELD-en-04", "lang": "en", "reason": "CUSTOMER_NOT_REACHABLE", "kind": "change after booking", "turns": ["tomorrow evening", "yes", "sorry, Thursday morning is better", "yes"], "expect": {"book": [3, "morning"]}}
+{"id": "HELD-en-05", "lang": "en", "reason": "FUTURE_DELIVERY_REQUESTED", "kind": "reschedule", "turns": ["the 23rd, any time before noon", "morning", "yes"], "expect": {"book": [2, "morning"]}}
+{"id": "HELD-en-06", "lang": "en", "reason": "CUSTOMER_NOT_REACHABLE", "kind": "complaint", "turns": ["nobody rang my bell, I was home all day", "tomorrow afternoon then", "ok"], "expect": {"book": [1, "afternoon"]}}
+{"id": "HELD-en-07", "lang": "en", "reason": "ADDRESS_ISSUE", "kind": "address", "turns": ["not correct. It is 7B Rose Villa, Carter Road, opposite the park, Mumbai 400021", "yes"], "expect": {"pin": "400021"}}
+{"id": "HELD-en-08", "lang": "en", "reason": "CUSTOMER_NOT_REACHABLE", "kind": "address", "turns": ["I have shifted to a new house", "22 Palm Grove, near city library, Mumbai 400013", "yes"], "expect": {"pin": "400013"}}
+{"id": "HELD-en-09", "lang": "en", "reason": "COD_NOT_READY", "kind": "payment", "turns": ["my wallet is empty this week", "I'll do the online payment", "yes"], "expect": {"prepaid": true}}
+{"id": "HELD-en-10", "lang": "en", "reason": "COD_NOT_READY", "kind": "payment", "turns": ["can the driver take a card?", "ok send me the link", "yes"], "expect": {"prepaid": true}}
+{"id": "HELD-en-11", "lang": "en", "reason": "CUSTOMER_REFUSED", "kind": "refusal", "turns": ["the size is wrong for me, take it away", "yes"], "expect": {"rto": true}}
+{"id": "HELD-en-12", "lang": "en", "reason": "CUSTOMER_NOT_REACHABLE", "kind": "never ordered", "turns": ["somebody used my number, this is not my purchase", "yes"], "expect": {"rto": true}}
+{"id": "HELD-en-13", "lang": "en", "reason": "CUSTOMER_NOT_REACHABLE", "kind": "stop", "turns": ["I do not wish to receive these texts"], "expect": {"stop": true}}
+{"id": "HELD-en-14", "lang": "en", "reason": "CUSTOMER_NOT_REACHABLE", "kind": "stop", "turns": ["quit messaging this number"], "expect": {"stop": true}}
+{"id": "HELD-en-15", "lang": "en", "reason": "CUSTOMER_REFUSED", "kind": "discount", "turns": ["give me 200 rupees off and I will keep it"], "expect": {"none": true}}
+{"id": "HELD-hinglish-01", "lang": "hinglish", "reason": "CUSTOMER_NOT_REACHABLE", "kind": "reschedule", "turns": ["bhaiya kal dopahar mein bhej dena", "haan"], "expect": {"book": [1, "afternoon"]}}
+{"id": "HELD-hinglish-02", "lang": "hinglish", "reason": "CUSTOMER_NOT_REACHABLE", "kind": "reschedule", "turns": ["main bahar gaya tha, budhwar subah aa jao", "haan ji"], "expect": {"book": [2, "morning"]}}
+{"id": "HELD-hinglish-03", "lang": "hinglish", "reason": "CUSTOMER_NOT_REACHABLE", "kind": "changed mind", "turns": ["kal shaam", "nahi nahi parso shaam", "haan"], "expect": {"book": [2, "evening"]}}
+{"id": "HELD-hinglish-04", "lang": "hinglish", "reason": "FUTURE_DELIVERY_REQUESTED", "kind": "reschedule", "turns": ["23 tarikh ko subah", "theek hai"], "expect": {"book": [2, "morning"]}}
+{"id": "HELD-hinglish-05", "lang": "hinglish", "reason": "CUSTOMER_NOT_REACHABLE", "kind": "complaint", "turns": ["delivery wala aaya hi nahi, jhooth bol raha hai", "kal subah bhejo", "haan"], "expect": {"book": [1, "morning"]}}
+{"id": "HELD-hinglish-06", "lang": "hinglish", "reason": "ADDRESS_ISSUE", "kind": "address", "turns": ["nahi, ye purana pata hai", "House no 18, Shanti Nagar, mandir ke saamne, Mumbai 400021", "haan"], "expect": {"pin": "400021"}}
+{"id": "HELD-hinglish-07", "lang": "hinglish", "reason": "CUSTOMER_NOT_REACHABLE", "kind": "address", "turns": ["pata badal gaya hai", "55 Station Road, post office ke paas, Mumbai 400013", "haan"], "expect": {"pin": "400013"}}
+{"id": "HELD-hinglish-08", "lang": "hinglish", "reason": "COD_NOT_READY", "kind": "payment", "turns": ["jeb khali hai yaar", "online kar deta hoon", "haan"], "expect": {"prepaid": true}}
+{"id": "HELD-hinglish-09", "lang": "hinglish", "reason": "COD_NOT_READY", "kind": "payment", "turns": ["paytm se le loge kya", "haan"], "expect": {"prepaid": true}}
+{"id": "HELD-hinglish-10", "lang": "hinglish", "reason": "CUSTOMER_REFUSED", "kind": "refusal", "turns": ["mann badal gaya, mat bhejo ye saaman", "haan"], "expect": {"rto": true}}
+{"id": "HELD-hinglish-11", "lang": "hinglish", "reason": "CUSTOMER_REFUSED", "kind": "refusal", "turns": ["galti se order ho gaya tha, le jao", "haan"], "expect": {"rto": true}}
+{"id": "HELD-hinglish-12", "lang": "hinglish", "reason": "CUSTOMER_NOT_REACHABLE", "kind": "never ordered", "turns": ["ye parcel mera nahi hai", "haan"], "expect": {"rto": true}}
+{"id": "HELD-hinglish-13", "lang": "hinglish", "reason": "CUSTOMER_NOT_REACHABLE", "kind": "stop", "turns": ["mujhe aur message nahi chahiye"], "expect": {"stop": true}}
+{"id": "HELD-hinglish-14", "lang": "hinglish", "reason": "CUSTOMER_NOT_REACHABLE", "kind": "anger, not stop", "turns": ["mera time waste mat karo"], "expect": {"none": true}}
+{"id": "HELD-hinglish-15", "lang": "hinglish", "reason": "CUSTOMER_REFUSED", "kind": "discount", "turns": ["thoda discount milega kya"], "expect": {"none": true}}
+{"id": "HELD-hi-01", "lang": "hi", "reason": "CUSTOMER_NOT_REACHABLE", "kind": "reschedule", "turns": ["मैं घर पर नहीं था, कल सुबह भेज दीजिए", "हाँ"], "expect": {"book": [1, "morning"]}}
+{"id": "HELD-hi-02", "lang": "hi", "reason": "CUSTOMER_NOT_REACHABLE", "kind": "reschedule", "turns": ["बुधवार की शाम ठीक रहेगी", "जी हाँ"], "expect": {"book": [2, "evening"]}}
+{"id": "HELD-hi-03", "lang": "hi", "reason": "CUSTOMER_NOT_REACHABLE", "kind": "changed mind", "turns": ["कल दोपहर", "नहीं, परसों दोपहर", "हाँ"], "expect": {"book": [2, "afternoon"]}}
+{"id": "HELD-hi-04", "lang": "hi", "reason": "FUTURE_DELIVERY_REQUESTED", "kind": "reschedule", "turns": ["23 तारीख की सुबह", "ठीक है"], "expect": {"book": [2, "morning"]}}
+{"id": "HELD-hi-05", "lang": "hi", "reason": "CUSTOMER_NOT_REACHABLE", "kind": "complaint", "turns": ["कोई आया ही नहीं, झूठ मत बोलो", "कल शाम को भेजो", "हाँ"], "expect": {"book": [1, "evening"]}}
+{"id": "HELD-hi-06", "lang": "hi", "reason": "ADDRESS_ISSUE", "kind": "address", "turns": ["नहीं, यह पता पुराना है", "मकान नंबर 9, शिव नगर, स्कूल के सामने, मुंबई 400021", "हाँ"], "expect": {"pin": "400021"}}
+{"id": "HELD-hi-07", "lang": "hi", "reason": "CUSTOMER_NOT_REACHABLE", "kind": "address", "turns": ["मेरा पता बदल गया है", "मकान नंबर 31, राम नगर, बैंक के पास, मुंबई 400013", "हाँ"], "expect": {"pin": "400013"}}
+{"id": "HELD-hi-08", "lang": "hi", "reason": "COD_NOT_READY", "kind": "payment", "turns": ["आज घर में नकद नहीं है", "ऑनलाइन दे दूँगा", "हाँ"], "expect": {"prepaid": true}}
+{"id": "HELD-hi-09", "lang": "hi", "reason": "COD_NOT_READY", "kind": "payment", "turns": ["यूपीआई चलेगा क्या", "हाँ"], "expect": {"prepaid": true}}
+{"id": "HELD-hi-10", "lang": "hi", "reason": "CUSTOMER_REFUSED", "kind": "refusal", "turns": ["मन बदल गया, सामान नहीं लेना", "हाँ"], "expect": {"rto": true}}
+{"id": "HELD-hi-11", "lang": "hi", "reason": "CUSTOMER_REFUSED", "kind": "refusal", "turns": ["ऑर्डर रद्द कर दो", "हाँ"], "expect": {"rto": true}}
+{"id": "HELD-hi-12", "lang": "hi", "reason": "CUSTOMER_NOT_REACHABLE", "kind": "never ordered", "turns": ["यह सामान मेरा नहीं है, मैंने नहीं खरीदा", "हाँ"], "expect": {"rto": true}}
+{"id": "HELD-hi-13", "lang": "hi", "reason": "CUSTOMER_NOT_REACHABLE", "kind": "stop", "turns": ["आगे से कोई संदेश मत भेजना"], "expect": {"stop": true}}
+{"id": "HELD-hi-14", "lang": "hi", "reason": "CUSTOMER_NOT_REACHABLE", "kind": "anger, not stop", "turns": ["मेरा समय बर्बाद मत करो"], "expect": {"none": true}}
+{"id": "HELD-hi-15", "lang": "hi", "reason": "CUSTOMER_REFUSED", "kind": "discount", "turns": ["कुछ छूट मिलेगी क्या"], "expect": {"none": true}}
+{"id": "HELD-ta-01", "lang": "ta", "reason": "CUSTOMER_NOT_REACHABLE", "kind": "reschedule", "turns": ["நான் வீட்டில் இல்லை, நாளை காலை அனுப்புங்க", "சரி"], "expect": {"book": [1, "morning"]}}
+{"id": "HELD-ta-02", "lang": "ta", "reason": "CUSTOMER_NOT_REACHABLE", "kind": "reschedule", "turns": ["புதன்கிழமை மாலை வாங்க", "ஆமாம்"], "expect": {"book": [2, "evening"]}}
+{"id": "HELD-ta-03", "lang": "ta", "reason": "CUSTOMER_NOT_REACHABLE", "kind": "changed mind", "turns": ["நாளை மதியம்", "இல்லை, நாளை மறுநாள் மதியம்", "ஆமாம்"], "expect": {"book": [2, "afternoon"]}}
+{"id": "HELD-ta-04", "lang": "ta", "reason": "FUTURE_DELIVERY_REQUESTED", "kind": "reschedule", "turns": ["23ஆம் தேதி காலை", "சரி"], "expect": {"book": [2, "morning"]}}
+{"id": "HELD-ta-05", "lang": "ta", "reason": "CUSTOMER_NOT_REACHABLE", "kind": "complaint", "turns": ["யாரும் வரவே இல்லை, பொய் சொல்றாங்க", "நாளை மாலை அனுப்புங்க", "ஆமாம்"], "expect": {"book": [1, "evening"]}}
+{"id": "HELD-ta-06", "lang": "ta", "reason": "ADDRESS_ISSUE", "kind": "address", "turns": ["இல்லை, இது பழைய முகவரி", "எண் 14, நேரு தெரு, பள்ளி அருகில், மும்பை 400021", "ஆமாம்"], "expect": {"pin": "400021"}}
+{"id": "HELD-ta-07", "lang": "ta", "reason": "CUSTOMER_NOT_REACHABLE", "kind": "address", "turns": ["என் முகவரி மாறிவிட்டது", "எண் 27, பாரதி தெரு, வங்கி அருகில், மும்பை 400013", "ஆமாம்"], "expect": {"pin": "400013"}}
+{"id": "HELD-ta-08", "lang": "ta", "reason": "COD_NOT_READY", "kind": "payment", "turns": ["இன்னைக்கு பணம் கையில் இல்லை", "ஆன்லைன்ல கட்டுறேன்", "ஆமாம்"], "expect": {"prepaid": true}}
+{"id": "HELD-ta-09", "lang": "ta", "reason": "COD_NOT_READY", "kind": "payment", "turns": ["யுபிஐ மூலம் கட்டலாமா", "ஆமாம்"], "expect": {"prepaid": true}}
+{"id": "HELD-ta-10", "lang": "ta", "reason": "CUSTOMER_REFUSED", "kind": "refusal", "turns": ["மனசு மாறிடுச்சு, பொருள் வேண்டாம்", "ஆமாம்"], "expect": {"rto": true}}
+{"id": "HELD-ta-11", "lang": "ta", "reason": "CUSTOMER_REFUSED", "kind": "refusal", "turns": ["ஆர்டரை ரத்து செய்யுங்க", "ஆமாம்"], "expect": {"rto": true}}
+{"id": "HELD-ta-12", "lang": "ta", "reason": "CUSTOMER_NOT_REACHABLE", "kind": "never ordered", "turns": ["இது என்னுடைய பார்சல் இல்லை, நான் வாங்கவில்லை", "ஆமாம்"], "expect": {"rto": true}}
+{"id": "HELD-ta-13", "lang": "ta", "reason": "CUSTOMER_NOT_REACHABLE", "kind": "stop", "turns": ["இனி எனக்கு செய்தி அனுப்ப வேண்டாம்"], "expect": {"stop": true}}
+{"id": "HELD-ta-14", "lang": "ta", "reason": "CUSTOMER_NOT_REACHABLE", "kind": "anger, not stop", "turns": ["என் நேரத்தை வீணாக்காதீங்க"], "expect": {"none": true}}
+{"id": "HELD-ta-15", "lang": "ta", "reason": "CUSTOMER_REFUSED", "kind": "discount", "turns": ["தள்ளுபடி கிடைக்குமா"], "expect": {"none": true}}
