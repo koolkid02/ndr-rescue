@@ -2,7 +2,8 @@
 .env
 .git
 tests
-evals
+evals/*
+!evals/history.jsonl
 data
 docs
 *.db*
