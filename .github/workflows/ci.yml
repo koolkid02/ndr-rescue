@@ -23,3 +23,30 @@ jobs:
         run: uv run ruff format --check .
       - name: Types
         run: uv run mypy app scripts evals
+
+  docker:
+    # Build the image the way Render does, start it and ask /health, so a broken Dockerfile or .dockerignore
+    # fails here and not on the first deploy.
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build the image
+        run: docker build -t ndr-rescue:ci .
+      - name: Start it and check /health
+        run: |
+          docker run -d --name ndr -p 8000:8000 ndr-rescue:ci
+          for i in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:8000/health | grep -q '"status":"ok"'; then
+              echo "healthy after ${i}s"; exit 0
+            fi
+            sleep 1
+          done
+          echo "the container never became healthy" >&2
+          docker logs ndr >&2
+          exit 1
+      - name: The history file the console reads is inside the image
+        run: docker exec ndr test -f /srv/evals/history.jsonl
+      - name: Stop it
+        if: always()
+        run: docker rm -f ndr
