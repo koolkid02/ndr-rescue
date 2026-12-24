@@ -18,10 +18,12 @@ from pathlib import Path
 
 from app.config import Settings
 from app.llm.context import case_for_model
+from app.llm.gemini import PROMPT_VERSION
 from app.llm.intent import IntentRequest
 from app.main import build_classifier
 from app.privacy.model_gate import Purpose, customer_text_for_model
 from app.privacy.places import has_possible_name
+from evals.history import append_run
 from evals.intent_eval import GROUP, TODAY, rules_intent
 
 HELD = Path(__file__).with_name("heldout_messages.jsonl")
@@ -92,6 +94,10 @@ def main() -> int:
         report["model_calls"] = dict(calls)
     report["wrong"] = wrong
     print(json.dumps(report, indent=1, ensure_ascii=False))
+    append_run(  # totals only: see evals/history.py
+        "heldout", len(rows), table("rules"), table("model") if clf is not None else None,
+        model=Settings.from_env().llm_model, prompt_version=PROMPT_VERSION,
+    )  # fmt: skip
     return 0
 
 

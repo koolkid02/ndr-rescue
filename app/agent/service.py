@@ -119,6 +119,7 @@ class ConversationService:
         )
         self._graph = build_graph(self._rt)
         self._demo = DemoTms(self._rt.today)
+        self.started_at = self._rt.clock()  # for "since last restart" in the console
         self.on_system_message: Callable[[str, list[str]], None] | None = None  # background messages
         self._rt.notify = self._notify
         self.on_desk_reply: Callable[[str, str], None] | None = None  # a chat channel pushes the desk's words

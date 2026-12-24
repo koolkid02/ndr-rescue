@@ -349,9 +349,9 @@ def add_llm_call(
 ) -> None:
     """One row per model call: tokens, cost in paise, latency, status. Never the text."""
     conn.execute(
-        "INSERT INTO llm_calls VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        "INSERT INTO llm_calls VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         (str(uuid.uuid4()), case_id, trace_id, node, res.model or "none", res.input_tokens, res.output_tokens,
-         res.cost_paise, res.latency_ms, _call_status(res), _iso(now)),
+         res.cost_paise, res.latency_ms, _call_status(res), _iso(now), res.prompt_version or None),
     )  # fmt: skip
     conn.commit()
 

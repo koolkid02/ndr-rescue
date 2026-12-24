@@ -6,6 +6,7 @@ import importlib.util
 import io
 import sys
 from contextlib import redirect_stdout
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
@@ -32,6 +33,7 @@ class Local(live.Run):  # type: ignore[name-defined, misc]
     def __init__(self, env: Env, pincode: str = "560038") -> None:
         super().__init__("http://app", "http://tms", KEY, pincode)
         self.env = env
+        self.now = lambda: datetime(2026, 12, 21, 11, 30, tzinfo=live.IST)  # the app's fake Monday
 
     def _call(
         self, url: str, body: dict[str, Any] | None = None, headers: dict[str, str] | None = None
