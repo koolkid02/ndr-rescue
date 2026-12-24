@@ -66,6 +66,7 @@ class Conversation:
     )  # (kind, date, slot) per customer turn: tags, never text
     pending_key: str | None = None  # the question still waiting for an answer: a model-written reply keeps it
     free_streak: int = 0  # model-written (FREE) replies in a row; two, and the fixed question comes back
+    reminders: bool = False  # polled and WhatsApp cases get one reminder; eval-hook cases never do
     pin_unverified: bool = False  # a typed pincode the TMS could not check yet: kept, and checked again
     awaiting_city: bool = False  # we just asked for the city: a short plain reply is that city
 

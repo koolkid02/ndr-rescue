@@ -150,6 +150,7 @@ class WhatsAppChannel:
     def _new_case(self, phone: str) -> str:
         case_id, opening = self._service.create_demo_case(db.channel_count(self._service.conn))
         db.link_channel(self._service.conn, phone, case_id, self._service.now())
+        self._service.set_reminders(case_id)  # a reachable channel: this case gets its one reminder
         self._send(phone, opening, case_id)
         return case_id
 

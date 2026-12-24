@@ -389,3 +389,21 @@ The pin cuts bad pincodes and typing, so the loop guard rarely fires; it does no
 - **Prompt version**: an 8-character hash of the system prompt, saved on every model call (migration 0004,
   `llm_calls.prompt_version`) and in every history line, so it changes whenever the prompt does.
 - **CI**: `.github/workflows/ci.yml` runs the tests, ruff (lint and format) and mypy on every push and pull request.
+
+## D28. Poller and reminders (2026-12-24)
+- **Poller** (`app/poller.py`): off unless `POLLER_ENABLED=true`; it needs `TMS_API_KEY` in the environment (a missing
+  key is a start-up error). Each run lists open NDRs through the shared per-key client (paginated, retried, inside the
+  30-a-minute limit), starts each case once (a case that already exists is skipped; an opted-out shipment becomes a
+  closed case with no message), and stops at `POLLER_MAX_PER_RUN` (20); the rest wait for the next run. It writes
+  nothing to the TMS. The opening waits in the case's thread (private chat link, or WhatsApp for a linked number):
+  there is still no channel that reaches a real customer's own number.
+- **Reminders** (`ConversationService.run_reminders`, every `REMINDER_INTERVAL_SECONDS`, 0 = off): one reminder after
+  `REMINDER_AFTER_MINUTES` (30) without a reply, then the desk (handoff `no_reply_after_reminder`) after
+  `REMINDER_DESK_AFTER_MINUTES` (30) more. Never after STOP or a handoff or a desk takeover, never at night (IST,
+  `REMINDER_QUIET_START`/`END`, default 21:00-09:00: it waits for the morning; the desk step is internal and may fall at
+  night). A bad time setting stops the start-up. Checked inside the conversation lock just before sending.
+- **Who gets them**: polled cases and WhatsApp-linked demo cases (`conv.reminders`). An eval-hook conversation never
+  does, so the hooks behave exactly as before; a tester starting a polled AWB through the hook takes it back.
+- Tests run on a fake clock; the rate limiter now reads that clock too (`monotonic` is injectable).
+- Open: after a restart the in-memory conversations are gone, so reminders for them stop (the database keeps the
+  count, so none is sent twice); and on the free plan the database itself is lost on restart.

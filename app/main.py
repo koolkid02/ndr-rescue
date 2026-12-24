@@ -9,6 +9,7 @@ from datetime import UTC, datetime
 
 from fastapi import FastAPI
 
+from app.agent.rules import parse_clock
 from app.agent.service import ConversationService
 from app.chat import eval_hooks, whatsapp
 from app.chat import web as web_chat
@@ -18,6 +19,7 @@ from app.db.migrate import apply_migrations, connect
 from app.llm.gemini import GeminiClassifier
 from app.llm.guarded import GuardedClassifier
 from app.llm.intent import IntentClassifier
+from app.poller import Poller
 from app.recovery import RecoveryLoop
 from app.tms.models import Transport
 from app.tms.transport import UrllibTransport
@@ -49,6 +51,13 @@ def build_classifier(settings: Settings) -> IntentClassifier | None:
     )
 
 
+def _ignoring_result(fn: Callable[[], object]) -> Callable[[], None]:
+    def tick() -> None:
+        fn()
+
+    return tick
+
+
 def create_app(
     settings: Settings | None = None,
     *,
@@ -57,6 +66,7 @@ def create_app(
     sleep: Callable[[float], None] = time.sleep,
     classifier: IntentClassifier | None = None,
     whatsapp_sender: whatsapp.Sender | None = None,
+    monotonic: Callable[[], float] = time.monotonic,
 ) -> FastAPI:
     settings = settings or Settings.from_env()
     conn = connect(settings.db_path, shared=True)
@@ -68,26 +78,40 @@ def create_app(
         clock=clock,
         sleep=sleep,
         classifier=classifier or build_classifier(settings),
+        monotonic=monotonic,
     )
+
+    poller: Poller | None = None
+    if settings.poller_enabled:
+        if not settings.tms_api_key:
+            raise ValueError("POLLER_ENABLED=true needs TMS_API_KEY in the environment")
+        poller = Poller(service, settings.tms_api_key, max_per_run=settings.poller_max_per_run)
+    for clock_setting in (settings.reminder_quiet_start, settings.reminder_quiet_end):
+        parse_clock(clock_setting)  # a typo in a time setting stops the start-up, it is not found at night
 
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
-        loop = (
-            RecoveryLoop(service.recover, settings.recover_interval_seconds)
-            if settings.recover_interval_seconds > 0
-            else None
-        )
-        if loop:
+        loops = [
+            RecoveryLoop(_ignoring_result(tick), every)
+            for tick, every in (
+                (service.recover, settings.recover_interval_seconds),
+                (service.run_reminders, settings.reminder_interval_seconds),
+                (poller.run_once if poller else None, settings.poller_interval_seconds),
+            )
+            if tick is not None and every > 0
+        ]
+        for loop in loops:
             loop.start()
         try:
             yield
         finally:
-            if loop:
+            for loop in loops:
                 loop.stop()
 
     app = FastAPI(title="NDR rescue", version="0.1.0", lifespan=lifespan)
     app.state.conn = conn  # for tests and the console; not exposed over HTTP
     app.state.service = service
+    app.state.poller = poller
 
     @app.get("/health")
     def health() -> dict[str, str]:

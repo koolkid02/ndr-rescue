@@ -30,6 +30,17 @@ class Settings:
     )
     saving_per_rescue_max: int = 200
     cost_target_per_rescue: float = 10.0  # rupees of running cost per rescue we aim to stay under
+    poller_enabled: bool = (
+        False  # POLLER_ENABLED: start each open NDR once, with the TMS key from the environment
+    )
+    tms_api_key: str = field(default="", repr=False)  # TMS_API_KEY: used by the poller only; never logged
+    poller_interval_seconds: float = 300.0
+    poller_max_per_run: int = 20  # cases started in one run; the rest wait for the next
+    reminder_interval_seconds: float = 60.0  # how often the reminder pass runs (0 = off)
+    reminder_after_minutes: int = 30  # silence before the one reminder
+    reminder_desk_after_minutes: int = 30  # silence after the reminder before the desk is told
+    reminder_quiet_start: str = "21:00"  # IST: no reminder to a customer from here...
+    reminder_quiet_end: str = "09:00"  # ...until here
     free_replies: bool = (
         False  # FREE_REPLIES: the model may write a whole reply (off: only a warm line + fixed question)
     )
@@ -90,6 +101,15 @@ class Settings:
             saving_per_rescue_min=int(e.get("SAVING_PER_RESCUE_MIN", "150")),
             saving_per_rescue_max=int(e.get("SAVING_PER_RESCUE_MAX", "200")),
             cost_target_per_rescue=float(e.get("COST_TARGET_PER_RESCUE", "10")),
+            poller_enabled=e.get("POLLER_ENABLED", "false").strip().lower() in ("1", "true", "yes", "on"),
+            tms_api_key=e.get("TMS_API_KEY", ""),
+            poller_interval_seconds=float(e.get("POLLER_INTERVAL_SECONDS", "300")),
+            poller_max_per_run=int(e.get("POLLER_MAX_PER_RUN", "20")),
+            reminder_interval_seconds=float(e.get("REMINDER_INTERVAL_SECONDS", "60")),
+            reminder_after_minutes=int(e.get("REMINDER_AFTER_MINUTES", "30")),
+            reminder_desk_after_minutes=int(e.get("REMINDER_DESK_AFTER_MINUTES", "30")),
+            reminder_quiet_start=e.get("REMINDER_QUIET_START", "21:00"),
+            reminder_quiet_end=e.get("REMINDER_QUIET_END", "09:00"),
             free_replies=e.get("FREE_REPLIES", "false").strip().lower() in ("1", "true", "yes", "on"),
             twilio_account_sid=e.get("TWILIO_ACCOUNT_SID", ""),
             twilio_auth_token=e.get("TWILIO_AUTH_TOKEN", ""),
