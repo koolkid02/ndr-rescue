@@ -24,7 +24,10 @@ def test_it_needs_the_console_token_and_is_off_without_one() -> None:
 
 
 def test_live_numbers_come_from_real_conversations_and_failures_name_the_case() -> None:
-    e = Env(lang="en", console_token=TOKEN, classifier=ScriptedModel(None, status="timeout"))
+    e = Env(  # the real history file has real runs in it: point the test at a file that is not there
+        lang="en", console_token=TOKEN, classifier=ScriptedModel(None, status="timeout"),
+        settings_extra={"eval_history_path": "/nonexistent/history.jsonl"},
+    )  # fmt: skip
     cid = e.start()["conversation_id"]
     e.say(cid, "tomorrow evening")  # the rules handle it
     e.say(cid, "no")

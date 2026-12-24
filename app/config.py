@@ -41,6 +41,9 @@ class Settings:
     reminder_desk_after_minutes: int = 30  # silence after the reminder before the desk is told
     reminder_quiet_start: str = "21:00"  # IST: no reminder to a customer from here...
     reminder_quiet_end: str = "09:00"  # ...until here
+    eval_history_path: str = (
+        ""  # EVAL_HISTORY_PATH: where the console reads test scores (default: evals/history.jsonl)
+    )
     free_replies: bool = (
         False  # FREE_REPLIES: the model may write a whole reply (off: only a warm line + fixed question)
     )
@@ -110,6 +113,7 @@ class Settings:
             reminder_desk_after_minutes=int(e.get("REMINDER_DESK_AFTER_MINUTES", "30")),
             reminder_quiet_start=e.get("REMINDER_QUIET_START", "21:00"),
             reminder_quiet_end=e.get("REMINDER_QUIET_END", "09:00"),
+            eval_history_path=e.get("EVAL_HISTORY_PATH", ""),
             free_replies=e.get("FREE_REPLIES", "false").strip().lower() in ("1", "true", "yes", "on"),
             twilio_account_sid=e.get("TWILIO_ACCOUNT_SID", ""),
             twilio_auth_token=e.get("TWILIO_AUTH_TOKEN", ""),

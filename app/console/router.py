@@ -98,7 +98,9 @@ def install(app: FastAPI, settings: Settings, service: ConversationService) -> N
         now, started = service.now(), service.started_at
         return {
             "live": ai_health.live(conn, window, now, started, include_demo=include_demo),
-            "scores": ai_health.scores(),
+            "scores": ai_health.scores(
+                Path(settings.eval_history_path) if settings.eval_history_path else ai_health.HISTORY
+            ),
             "failures": ai_health.recent_failures(
                 conn, now, started, window=window, include_demo=include_demo
             ),
