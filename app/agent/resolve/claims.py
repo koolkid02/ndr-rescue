@@ -154,6 +154,18 @@ _CONCESSION = _rx(
 )
 
 
+_REFUND = _rx(
+    rf"{_B}(?:refunds?|money\s+back|(?:get|want)\s+my\s+money|(?:paise|paisa|rupay\w*)\s+wapas)(?![\w])",
+    r"रिफंड|रीफंड|(?:पैसे|पैसा|रुपये)\s+वापस|ரீஃபண்ட்|ரிபண்ட்|ரீபண்ட்|பணம்\s+திரும்ப|రిఫండ్|ರಿಫಂಡ್",
+)
+
+
+def detect_refund_ask(text: str) -> bool:
+    """The concession is money back (not a discount or free delivery): we decline it and never answer
+    it by offering a return, because "money back" and "take it back" are different requests."""
+    return bool(_REFUND.search(normalize(text).lower()))
+
+
 def detect_concession(text: str) -> bool:
     """A request for a refund, discount or free delivery. We never promise one: the reply says so."""
     return bool(_CONCESSION.search(normalize(text).lower()))

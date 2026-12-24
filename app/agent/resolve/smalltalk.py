@@ -15,11 +15,16 @@ from app.privacy.scripts import normalize
 
 Smalltalk = Literal["none", "hello", "who", "bot", "scam"]
 
+# Tamil words run on with suffixes and vowel signs are not \w, so a word is closed explicitly: "இது என்ன" (what
+# is this) is not the start of "இது என்னுடையது" (this is mine).
+_TA_END = r"(?![\u0B80-\u0BFF])"
+
 _SCAM = regex.compile(
     r"(?<![\w])(?:scam|scammer|fraud|fake|spam|phishing|legit|genuine|real\s+or\s+fake|can\s+i\s+trust|dhokha"
     r"|thagi|nakli|asli\s+hai|sach\s+hai|bharosa)(?![\w])"
     r"|धोखा|फ्रॉड|स्कैम|नकली|असली\s+है|सच\s+है|भरोसा|ठग"
-    r"|மோசடி|போலி|ஏமாற்று|உண்மையா|நம்பலாமா|ஸ்கேம்|ஃபிராட்",
+    r"|மோசடி|போலி|ஏமாற்று|ஸ்கேம்|ஃபிராட்"
+    rf"|(?:உண்மையா|நம்பலாமா){_TA_END}",  # "உண்மையா" must not be the start of "உண்மையான" (real)
     regex.I,
 )
 _BOT = regex.compile(
@@ -28,7 +33,7 @@ _BOT = regex.compile(
     r"|real\s+person|(?:bot|robot|insaan|machine)\s+ho|kya\s+aap\s+(?:bot|robot|insaan|machine)"
     r"|insaan\s+ho)(?![\w])"
     r"|क्या\s+(?:आप|तुम)\s+(?:बॉट|रोबोट|इंसान|मशीन|असली)|(?:बॉट|रोबोट|इंसान|मशीन)\s+(?:हैं|हो)"
-    r"|ரோபோவா|மனிதரா|போட்டா|நீங்கள்\s+(?:ரோபோ|மனிதர்|போட்)",
+    rf"|(?:ரோபோவா|மனிதரா|போட்டா){_TA_END}|நீங்கள்\s+(?:ரோபோ|மனிதர்|போட்){_TA_END}",
     regex.I,
 )
 _WHO = regex.compile(
@@ -36,7 +41,7 @@ _WHO = regex.compile(
     r"|which\s+company|where\s+are\s+you\s+(?:calling|from|messaging)|why\s+are\s+you\s+(?:messaging|texting)"
     r"|(?:aap|tum|ap)\s+kaun|kaun\s+(?:ho|bol|hai)|yeh\s+kya\s+hai|ye\s+kya\s+hai|kis\s+company|kahan\s+se)(?![\w])"
     r"|आप\s+कौन|तुम\s+कौन|कौन\s+(?:हो|बोल|है)|ये\s+क्या\s+है|यह\s+क्या\s+है|कौन\s+सी\s+कंपनी|कहाँ\s+से"
-    r"|நீங்கள்\s+யார்|நீ\s+யார்|யார்\s+(?:பேசு|இது)|எந்த\s+நிறுவனம்|இது\s+என்ன",
+    rf"|நீங்கள்\s+யார்|நீ\s+யார்|யார்\s+(?:பேசு|இது)|எந்த\s+நிறுவனம்|இது\s+என்ன{_TA_END}",
     regex.I,
 )
 _HELLO = regex.compile(

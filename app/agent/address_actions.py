@@ -7,6 +7,7 @@ a token into the address text at the last moment, so the stored message keeps "{
 
 from __future__ import annotations
 
+from dataclasses import replace
 from typing import Any
 
 import regex
@@ -24,10 +25,37 @@ Key = tuple[str, dict[str, str]]
 NEED_ORDER = ("line1", "house_number", "landmark", "pincode", "city")
 _PLAIN_CITY = regex.compile(r"[\p{L}\p{M}]+(?: [\p{L}\p{M}]+){0,2}")
 ADDRESS_STAGES = ("confirm_file", "collect", "confirm_new")
+# After we ask for the address, "22 Palm Grove" is one: a house number then a name, with no "road" or "street"
+# word for the cue-based parser to find. A time ("5 pm"), a duration ("3 days") or a date is not.
+_HOUSE_AND_NAME = regex.compile(
+    r"(?:(?:flat|house|plot|door|h\.?\s*no\.?|no\.?)\s*)?\d{1,4}[A-Za-z]?(?:[/-]\d{1,4})?"
+    r"(?:\s+[\p{L}][\p{L}.'\-]*){1,5}",
+    regex.I,
+)
+_NOT_A_NAME = regex.compile(
+    r"(?<![\w])(?:a\.?m\.?|p\.?m\.?|baje|bje|o'?clock|days?|din|hours?|hrs?|minutes?|mins?|weeks?|tarikh|tareekh"
+    r"|january|february|march|april|may|june|july|august|september|october|november|december|st|nd|rd|th)(?![\w])",
+    regex.I,
+)
+
+
+def _house_and_name(conv: Conversation, parts: AddressParts, f: SafeFields, raw: str) -> AddressParts:
+    """The first clause of the reply as the address's first line, when it is a house number and a name."""
+    if conv.addr_stage != "collect" or not isinstance(f.date, str) or f.slot != "unknown":
+        return parts
+    if f.time_hint != "none" or f.confirmation != "unknown" or f.payment != "none" or f.claim_hint != "none":
+        return parts
+    clause = regex.split(r"[,;\n]", raw.strip(), maxsplit=1)[0].strip()
+    if not _HOUSE_AND_NAME.fullmatch(clause) or _NOT_A_NAME.search(clause):
+        return parts
+    if parts.line1 and not clause.lower().startswith(parts.line1.lower()):
+        return parts  # the parser found a different, cue-based line: keep it
+    return replace(parts, line1=clause if not parts.line1 or len(clause) > len(parts.line1) else parts.line1)
 
 
 def merge_typed(rt: Any, conv: Conversation, parts: AddressParts, f: SafeFields, raw: str) -> AddressView:
     """Fold what this message said about the address into the customer's open typed address."""
+    parts = _house_and_name(conv, parts, f, raw)
     city = parts.city
     plain = raw.strip()
     if (  # we asked for the city and got a short plain word or two back: that is the city

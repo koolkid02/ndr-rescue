@@ -14,7 +14,7 @@ import regex
 
 from app.agent.ports import PincodeChecker, PincodeStatus
 from app.agent.resolve.address import AddressParts, extract_address
-from app.agent.resolve.claims import Claim, detect_claim, detect_concession
+from app.agent.resolve.claims import Claim, detect_claim, detect_concession, detect_refund_ask
 from app.agent.resolve.clock import Hint as ClockHint
 from app.agent.resolve.clock import resolve_clock
 from app.agent.resolve.dates import DateResolution, resolve_date
@@ -49,6 +49,7 @@ class SafeFields:
     has_landmark: bool
     has_city: bool
     payment: Payment = "none"
+    refund_ask: bool = False  # the concession is "money back": declined, and a return is not offered for it
     concession: bool = (
         False  # asked for a refund, discount or free delivery: we say we cannot, then ask again
     )
@@ -143,6 +144,7 @@ def resolve(text: str, today: date, pincodes: PincodeChecker | None = None) -> R
             payment=pay,
             claim_hint=claim,
             concession=detect_concession(text),
+            refund_ask=detect_refund_ask(text),
             time_hint=time_hint,
             smalltalk=talk,
         ),

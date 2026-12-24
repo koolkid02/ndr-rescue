@@ -37,11 +37,18 @@ def test_in_the_payment_stage_the_prepaid_question_comes_back() -> None:
     assert env.fake.prepaid_switches(AWB) == 0
 
 
-def test_a_concession_request_first_thing_gets_no_and_the_day_question() -> None:
+def test_a_discount_request_first_thing_gets_no_then_a_new_day_or_a_return() -> None:
     env = Env(lang="en")
     cid = env.start()["conversation_id"]
     out = " ".join(env.say(cid, "free delivery please?"))
-    assert "can't arrange that here" in out and "Which day" in out and "free" not in out.lower()
+    assert "can't arrange that here" in out and "another day" in out and "free" not in out.lower()
+
+
+def test_a_refund_request_first_thing_gets_no_and_the_day_question_never_a_return() -> None:
+    env = Env(lang="en")
+    cid = env.start()["conversation_id"]
+    out = " ".join(env.say(cid, "I want my money back"))
+    assert "can't arrange that here" in out and "Which day" in out and "return" not in out.lower()
 
 
 @pytest.mark.parametrize("flow", ["booking", "prepaid"])

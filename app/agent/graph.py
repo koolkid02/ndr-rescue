@@ -344,7 +344,16 @@ def build_graph(rt: Runtime) -> Any:
                     "apology"  # a complaint or mild anger: sorry, and carry on (only insults go to the desk)
                 )
         if prefix is not None:
-            if a.kind == "clarify" and conv.stage == "confirming" and conv.proposal is not None:
+            asking = conv.stage == "asking" and conv.addr_stage == "none" and conv.rto_stage == "none"
+            discount_only = (
+                prefix == "no_concession" and not f.refund_ask and asking and a.why == "no_usable_details"
+            )
+            if discount_only and a.kind in ("clarify", "offer_prepaid", "offer_options"):
+                conv.pay_stage = "none"  # nothing about paying online is pending any more
+                keys = [
+                    ("offer_options", {})
+                ]  # a discount is declined, then a new day or a return; never prepaid
+            elif a.kind == "clarify" and conv.stage == "confirming" and conv.proposal is not None:
                 keys = [("confirm", {"date": fmt_date(conv.proposal.day), "slot": conv.proposal.slot})]
             elif a.kind == "clarify" or (a.kind == "offer_options" and prefix == "no_concession"):
                 keys = [("ask_when", {})]  # nothing else was asked, or a refund alone: never offer a return

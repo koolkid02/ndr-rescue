@@ -407,3 +407,15 @@ The pin cuts bad pincodes and typing, so the loop guard rarely fires; it does no
 - Tests run on a fake clock; the rate limiter now reads that clock too (`monotonic` is injectable).
 - Open: after a restart the in-memory conversations are gone, so reminders for them stop (the database keeps the
   count, so none is sent twice); and on the free plan the database itself is lost on restart.
+
+## D29. Three small fixes, by cause (2026-12-24)
+- **Discount-only** (a discount, coupon, free delivery or price cut, with no refund wording and nothing else to act on):
+  declined, then "another day, or a return" (`offer_options`), never online payment, and any pending prepaid question
+  is dropped. A **refund request** ("money back") is a separate flag (`refund_ask`): declined, then the day-and-slot
+  question, never a return. A discount together with "I will pay online" still goes to prepaid.
+- **Tamil small talk**: Tamil words run on with suffixes and vowel signs are not word characters, so a pattern ended
+  mid-word: "இது என்ன" (what is this) matched the start of "இது என்னுடையது" (this is mine). The short Tamil patterns now
+  have to end at the end of a word. A denial that the order is theirs is no longer small talk.
+- **Address after we ask**: the parser finds an address only through cue words (road, street...). In the address
+  stage, after we asked, the first clause that is a house number then a name ("22 Palm Grove", "Flat 7 Green Meadows")
+  is taken as the first line, unless a time, duration, date, yes/no, payment or claim is in the message.
