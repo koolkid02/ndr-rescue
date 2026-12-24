@@ -49,6 +49,7 @@ class Env:
             transport_factory=lambda: self.fake,
             clock=lambda: self.at or ist_morning(self.today[0]),
             sleep=self.clock.sleep,
+            monotonic=self.clock.now,  # the rate limiter runs on the fake clock: a wait costs no real time
             classifier=classifier,  # type: ignore[arg-type]
             whatsapp_sender=whatsapp_sender,  # type: ignore[arg-type]
         )

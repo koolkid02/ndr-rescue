@@ -12,7 +12,7 @@ import threading
 import time
 import uuid
 from collections.abc import Callable
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
 from app.agent.address_flow import DEFAULT_NEEDS, needs_from_remark
@@ -20,7 +20,7 @@ from app.agent.conversation import Conversation
 from app.agent.graph import Runtime, TurnState, build_graph, compose, handoff, perform_opt_out, settle
 from app.agent.ports import PincodeStatus
 from app.agent.resolve.intent import detect_opt_out
-from app.agent.rules import RuleViolation, validate_reattempt
+from app.agent.rules import RuleViolation, in_quiet_hours, parse_clock, validate_reattempt
 from app.config import Settings
 from app.db import conversations as db
 from app.demo.tms import DEMO_KEY, DemoTms
@@ -32,7 +32,7 @@ from app.privacy.scripts import Lang
 from app.tms.address_writes import AddressWriter
 from app.tms.client import HttpTmsClient
 from app.tms.errors import TmsError, TmsNotFound
-from app.tms.models import Transport
+from app.tms.models import NdrRecord, Transport
 from app.tms.payment_writes import PaymentWriter
 from app.tms.ratelimit import RateLimiter
 from app.tms.rto_writes import RtoWriter
@@ -100,7 +100,9 @@ class ConversationService:
         clock: Callable[[], datetime] = lambda: datetime.now(UTC),
         sleep: Callable[[float], None] = time.sleep,
         classifier: IntentClassifier | None = None,
+        monotonic: Callable[[], float] = time.monotonic,
     ) -> None:
+        self._monotonic = monotonic  # the rate limiters read this clock (a test gives them a fake one)
         self._settings, self._transport_factory, self._sleep = settings, transport_factory, sleep
         self._pkey = settings.phone_hash_key or secrets.token_hex(16)
         # `_lock` only guards the in-memory dictionaries and is never held across a network or model call.
@@ -129,13 +131,16 @@ class ConversationService:
         with self._lock:
             return self._conv_locks.setdefault(case_id, threading.RLock())
 
+    def client_for(self, api_key: str) -> HttpTmsClient:
+        return self._client_for(api_key)
+
     def _client_for(self, api_key: str) -> HttpTmsClient:
         with self._lock:
             limiter = self._limiters.setdefault(
                 api_key,
-                RateLimiter(10**9, sleep=self._sleep)
+                RateLimiter(10**9, clock=self._monotonic, sleep=self._sleep)
                 if api_key == DEMO_KEY
-                else RateLimiter(sleep=self._sleep),
+                else RateLimiter(clock=self._monotonic, sleep=self._sleep),
             )  # the sample TMS is in memory: the 30-a-minute sandbox limit does not apply to it
         transport = self._demo if api_key == DEMO_KEY else self._transport_factory()  # samples never leave
         return HttpTmsClient(transport, api_key, limiter=limiter, sleep=self._sleep)
@@ -190,6 +195,26 @@ class ConversationService:
         )  # network, no lock held; raises TmsAuthError / TmsUnavailable for the caller
         if ndr is None:
             raise NdrNotFound
+        return self._open(client, ndr, api_key, reminders=False)
+
+    def scoped_ndr_id(self, api_key: str, ndr_id: str) -> str:
+        return f"{self._tenant(api_key)}:{ndr_id}"
+
+    def start_from_ndr(self, ndr: NdrRecord, api_key: str) -> tuple[str, list[str]] | None:
+        """Start the case for an NDR the poller read from the list, once: None if it was started before. The
+        conversation gets reminders (an eval-hook one never does). Returns (case id, opening messages)."""
+        if db.case_exists_for_ndr(self._rt.conn, self.scoped_ndr_id(api_key, ndr.ndr_id)):
+            return None
+        return self._open(self._client_for(api_key), ndr, api_key, reminders=True)
+
+    def set_reminders(self, case_id: str, on: bool = True) -> None:
+        conv = self._rt.conversations.get(case_id)
+        if conv is not None:
+            conv.reminders = on
+
+    def _open(
+        self, client: HttpTmsClient, ndr: NdrRecord, api_key: str, *, reminders: bool
+    ) -> tuple[str, list[str]]:
         tenant = self._tenant(api_key)
         # Everything stored locally (case, writes, keys, phone hash, opt-out) is scoped to this TMS key.
         ndr = dataclasses.replace(ndr, ndr_id=f"{tenant}:{ndr.ndr_id}")
@@ -203,7 +228,7 @@ class ConversationService:
             writer=RescheduleWriter(client, conn, now=self._rt.clock, cutoffs=self._rt.cutoffs),
             optout=OptOutWriter(client, conn), language=lang, amount=ndr.cod_amount or 0,
             addr_writer=AddressWriter(client, conn, now=self._rt.clock),
-            rto_writer=RtoWriter(client, conn), pay_writer=PaymentWriter(client, conn),
+            rto_writer=RtoWriter(client, conn), pay_writer=PaymentWriter(client, conn), reminders=reminders,
         )  # fmt: skip
         if ndr.reason_code == "ADDRESS_ISSUE":  # confirm the address on file before booking
             conv.address_ok, conv.addr_stage = False, "confirm_file"
@@ -291,6 +316,57 @@ class ConversationService:
                 settle(self._rt, conv)  # this case's writes only, with this case's own TMS client
             finally:
                 lock.release()
+
+    # ------------------------------------------------------------------ the reminder pass
+
+    def run_reminders(self) -> dict[str, int]:
+        """One reminder after `reminder_after_minutes` without a reply, then the desk after
+        `reminder_desk_after_minutes` more. Only conversations with reminders on (polled and WhatsApp cases,
+        never an eval-hook one). Never after STOP or a handoff, and no reminder at night (IST, configurable):
+        it waits for the morning. Each case is looked at inside its own lock, just before anything is sent."""
+        now = self._rt.clock()
+        done = {"reminded": 0, "to_desk": 0}
+        rows = self._rt.conn.execute(
+            "SELECT id, reminder_count FROM cases WHERE state IN ('messaged', 'replied', 'confirming')"
+        ).fetchall()
+        for case_id, reminded in rows:
+            conv = self._rt.conversations.get(case_id)
+            if conv is None or not conv.reminders:
+                continue
+            with self._lock_for(case_id):
+                kind = self._reminder_step(conv, int(reminded), now)
+            if kind:
+                done[kind] += 1
+        return done
+
+    def _reminder_step(self, conv: Conversation, reminded: int, now: datetime) -> str | None:
+        s, conn, cid = self._settings, self._rt.conn, conv.case_id
+        if (
+            conv.stage not in ("asking", "confirming")
+            or db.case_opted_out(conn, cid)
+            or db.has_open_handoff(conn, cid)
+        ):
+            return None  # a person has it, or the customer said STOP
+        seen = db.last_message_times(conn, cid)
+        agent = seen.get("agent")
+        if agent is None or "desk" in seen or ("customer" in seen and seen["customer"] >= agent):
+            return None  # nothing was asked, the desk is in it, or the customer wrote last (we owe the reply)
+        if reminded == 0:
+            if now < agent + timedelta(minutes=s.reminder_after_minutes) or in_quiet_hours(
+                now, parse_clock(s.reminder_quiet_start), parse_clock(s.reminder_quiet_end)
+            ):
+                return None
+            text = render("reminder", conv.language, brand=conv.brand, item=conv.item)
+            db.add_agent_message(conn, cid, text, conv.language, now)
+            db.mark_reminded(conn, cid, now + timedelta(minutes=s.reminder_desk_after_minutes))
+            db.audit(conn, cid, str(uuid.uuid4()), "reminder", "sent", {}, now)
+            self._notify(cid, [text])
+            return "reminded"
+        if now >= agent + timedelta(minutes=s.reminder_desk_after_minutes):
+            handoff(self._rt, conv, "no_reply_after_reminder")
+            db.audit(conn, cid, str(uuid.uuid4()), "reminder", "to_desk", {}, now)
+            return "to_desk"
+        return None
 
     # ------------------------------------------------------------------ desk actions (the console)
 

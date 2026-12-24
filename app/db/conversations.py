@@ -446,3 +446,31 @@ def channel_phone(conn: sqlite3.Connection, case_id: str) -> str | None:
         "SELECT phone FROM pii_channel_links WHERE case_id = ? ORDER BY created_at DESC LIMIT 1", (case_id,)
     ).fetchone()
     return str(row[0]) if row else None
+
+
+def last_message_times(conn: sqlite3.Connection, case_id: str) -> dict[str, datetime]:
+    """When each side last wrote in this case: {"agent": t, "customer": t, "desk": t} (those who did)."""
+    rows = conn.execute(
+        "SELECT sender, MAX(created_at) FROM messages WHERE case_id = ? GROUP BY sender", (case_id,)
+    ).fetchall()
+    return {sender: datetime.fromisoformat(at) for sender, at in rows}
+
+
+def has_open_handoff(conn: sqlite3.Connection, case_id: str) -> bool:
+    return (
+        conn.execute("SELECT 1 FROM handoffs WHERE case_id = ? AND closed_at IS NULL", (case_id,)).fetchone()
+        is not None
+    )
+
+
+def mark_reminded(conn: sqlite3.Connection, case_id: str, desk_due: datetime) -> None:
+    """The one reminder was sent: count it (never a second) and note when the desk is due to be told."""
+    conn.execute(
+        "UPDATE cases SET reminder_count = 1, next_action_at = ?, version = version + 1 WHERE id = ?",
+        (_iso(desk_due), case_id),
+    )
+    conn.commit()
+
+
+def case_exists_for_ndr(conn: sqlite3.Connection, ndr_id: str) -> bool:
+    return conn.execute("SELECT 1 FROM cases WHERE ndr_id = ?", (ndr_id,)).fetchone() is not None

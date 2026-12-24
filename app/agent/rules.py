@@ -67,3 +67,22 @@ def validate_reattempt(
         raise RuleViolation("sunday")
     if now is not None and day == today and slot not in slots_left_today(now, cutoffs):
         raise RuleViolation("slot_passed")
+
+
+def parse_clock(value: str) -> time:
+    """ "21:00" -> time(21, 0). Anything else is an error, so a typo in a setting stops the start-up."""
+    hh, sep, mm = value.strip().partition(":")
+    if not (
+        sep and hh.isdigit() and mm.isdigit() and len(mm) == 2 and 0 <= int(hh) <= 23 and 0 <= int(mm) <= 59
+    ):
+        raise ValueError(f"not a time of day (use HH:MM): {value!r}")
+    return time(int(hh), int(mm))
+
+
+def in_quiet_hours(now: datetime, start: time, end: time) -> bool:
+    """True if `now`, read in IST, falls in the quiet window [start, end). It may wrap midnight (21:00-09:00);
+    start == end means there are no quiet hours."""
+    t = now.astimezone(IST).time().replace(tzinfo=None)
+    if start == end:
+        return False
+    return start <= t < end if start < end else t >= start or t < end
