@@ -132,7 +132,7 @@ def tunnel(port: int) -> tuple[subprocess.Popen[str], str]:
 
 
 def place_call(sid: str, token: str, to: str, from_: str, url: str) -> str:
-    body = urllib.parse.urlencode({"To": to, "From": from_, "Url": url, "Method": "POST"}).encode()
+    body = urllib.parse.urlencode({"To": to, "From": from_, "Url": url}).encode()
     auth = "Basic " + base64.b64encode(f"{sid}:{token}".encode()).decode()
     req = urllib.request.Request(API.format(sid=sid) + ".json", data=body, headers={"Authorization": auth})
     try:
