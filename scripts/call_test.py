@@ -158,6 +158,16 @@ def env(*names: str) -> str:
     return ""
 
 
+def which(*names: str) -> str:
+    """Which of these names holds a value, with the value's length and first two characters, never the value."""
+    present = [n for n in names if os.environ.get(n)]
+    if not present:
+        return "none"
+    return "; ".join(
+        f"{n} ({len(os.environ[n].strip())} characters, starts {os.environ[n].strip()[:2]})" for n in present
+    )
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--to", required=True, help="your verified number, like +91XXXXXXXXXX")
@@ -180,6 +190,9 @@ def main() -> None:
             + "\nnames that look related here: "
             + (", ".join(near) or "none")
         )
+    print("account sid  :", which("TWILIO_ACCOUNT_SID", "Account_SID", "ACCOUNT_SID"), "-> the first is used")
+    print("auth token   :", which("TWILIO_AUTH_TOKEN", "AUTH_TOKEN", "Auth_Token"), "-> the first is used")
+    print("from number  :", which("TWILIO_VOICE_FROM", "phone_number", "PHONE_NUMBER", "TWILIO_PHONE_NUMBER"))
     test = Test(token, "")
     proc: subprocess.Popen[str] | None = None
     public = a.public_url
