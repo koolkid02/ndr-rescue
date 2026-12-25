@@ -1,11 +1,52 @@
 # NDR rescue
 
-An agent for Dellivery that contacts customers within minutes of a failed cash-on-delivery
-attempt, fixes what it can (a new slot, a corrected address, paying online), writes the result to the
-TMS, and lets the NDR desk watch and take over. Built for India AI Open, Round 2.
+An agent for Dellivery that messages customers within minutes of a failed cash-on-delivery attempt, fixes what it
+can (a new slot, a corrected address, paying online), writes the result to the TMS, and lets the NDR desk watch and
+take over. Built for India AI Open, Round 2.
 
-The rules the code must never break are in [`docs/CLAUDE.md`](docs/CLAUDE.md); choices and their
-trade-offs are in [`docs/decisions.md`](docs/decisions.md). The data model is
+**Live:** [desk console](https://ndr-rescue-d3td.onrender.com/console) (needs a token, shared privately) ·
+[health check](https://ndr-rescue-d3td.onrender.com/health)
+
+```mermaid
+flowchart LR
+    C[Customer message] --> M[Mask personal details]
+    M --> R[Rules]
+    R -->|understood| D[Decide]
+    R -->|not sure: masked text only| G[Gemini]
+    G --> D
+    D --> Q[Ask the customer to confirm]
+    Q -->|customer says YES| W[TMS write]
+    W --> B[Read back from the TMS]
+    B --> P[Reply to the customer]
+    K[Desk console] -.->|takes over any case| D
+```
+
+The model only interprets and writes text. Code checks the rules and performs every TMS write, and only after the
+customer says YES.
+
+## Privacy
+
+Personal details are masked on our side before any model call, and address cases send no customer text. Names or
+places with no clue around them can still slip through; known-failure tests track this. No phone number, name or
+address goes to any third-party model or any log. The rules are in [`docs/CLAUDE.md`](docs/CLAUDE.md).
+
+## Evals
+
+Written separately from the samples. We fixed some bugs they exposed, by cause, so later scores are slightly
+optimistic.
+
+| Set | Rules only | With model |
+|---|---|---|
+| 279 sample messages (intent accuracy) | 93.5% | 96.1% |
+| 59 held-out messages (intent accuracy) | 83.1% | 91.5% |
+| 60 held-out conversations (final TMS state) | 83.3% | 91.7% |
+
+The 60 conversations are scored on the final TMS state (was the right write made, or none), not on intent
+accuracy, and they run against the fake TMS. Gemini `gemini-3.5-flash-lite`, run 24 Dec 2026, one commit before the
+last rule fixes, so rerun before quoting. Run them with `uv run python -m evals.intent_eval`, `evals.heldout_eval`
+and `evals.conversation_eval` (add `LLM_PROVIDER=gemini` and a key for the model column).
+
+The choices and trade-offs are in [`docs/decisions.md`](docs/decisions.md) and the data model is
 [`docs/schema.dbml`](docs/schema.dbml).
 
 ## Run it
@@ -30,65 +71,22 @@ cp .env.example .env         # then fill in the values
 | `app/llm` | the only door to a model: accepts `SafeText` and nothing else |
 | `tests`, `evals` | unit tests, known-failure tests, leak tests |
 
-## Privacy in one paragraph
-
-No phone number, name or address reaches any third-party model or any log. Raw text stays in
-`pii_` tables. A model only ever receives `SafeText`, which only the guard can create, and gets no
-customer text at all in an address case. What the guard cannot catch (a name with no cue, a locality
-written with no cue word) is written down as known-failure tests, not hidden.
-
 ## Status
 
-**Built and tested** (2155 tests and 22 known-failure tests, against a fault-injecting fake TMS; bookings also
-checked by hand on the real sandbox):
-- **Guard and masking.** Local masking of phone, pincode, UPI, email, links, coordinates, ID numbers, names, places
-  and OTPs. A model never sees an address case's customer text, and no customer text when an address is detected.
-- **Understanding.** Local rules in English, Hinglish, Hindi and Tamil: dates, slots, yes/no, STOP judged on
-  intent, payment, refusal, "never ordered", abuse, complaints, small talk, discount and refund asks, typed
-  addresses. An optional Gemini classifier (`LLM_PROVIDER=gemini`) sits behind the rules; a confident model
-  `opt_out` counts as a real STOP.
-- **Replies.** Fixed per-language sentences by default. Model-written text (`FREE_REPLIES`) is off by default and,
-  when on, is checked before sending and falls back to the fixed sentence.
-- **TMS.** Client with retries, `Retry-After`, 30/min per key, pagination; idempotent write-back for re-attempt,
-  address, return (RTO), prepaid switch and opt-out; keys saved before sending, reused on every retry. A rescue
-  counts only when the TMS confirmed the write.
-- **Test hooks.** Both `/api/eval` hooks, scoped per TMS key, key kept in memory only.
-- **Desk console** (`/console`, `CONSOLE_TOKEN`). Live list with filters, masked conversation, timeline, takeover,
-  desk replies, close through the same writers, KPIs, an **AI health** tab (live model numbers, test scores from
-  `evals/history.jsonl`, recent failures, prompt version) and a demo-case button.
-- **Customer channels.** A web chat page (`/c/{token}`) and a Twilio WhatsApp sandbox adapter (off unless all four
-  `TWILIO_*` values are set). All the replies of one turn go out as one message, at least 3 s apart, and a 429 is
-  waited out and retried ([D30](docs/decisions.md)).
-- **Poller and reminders.** The poller (`POLLER_ENABLED`, **off by default**) starts each open NDR once. One
-  reminder after 30 minutes without a reply, the desk 30 minutes later; none at night (21:00 to 09:00 IST), none
-  after STOP or a handoff, none for hook conversations.
-- A Dockerfile, a CI workflow (tests, lint, types, and a job that builds the image and checks `/health`), a Render
-  blueprint, and `scripts/live_check.py` for a deployed service.
-
-**Eval scores** (Gemini `gemini-3.5-flash-lite`, prompt `e982e341`, run 24 Dec 2026 on a working tree one commit
-before the last rule fixes, so rerun before quoting them; intent accuracy):
-
-| Set | Rules only | With model |
-|---|---|---|
-| 279 sample messages | 93.5% | 96.1% |
-| 59 held-out messages | 83.1% | 91.5% |
-| 60 held-out conversations | 83.3% | 91.7% |
-
-The held-out sets are never used to tune the bot. Run them: `uv run python -m evals.intent_eval`,
-`evals.heldout_eval`, `evals.conversation_eval` (the model runs need `LLM_PROVIDER=gemini` and a key).
+**Built and tested** (2155 tests and 22 known-failure tests, against a fault-injecting fake TMS):
+- Guard and masking; rules in English, Hinglish, Hindi and Tamil; optional Gemini classifier; fixed replies by default.
+- TMS client with retries, rate limit and pagination; idempotent re-attempt, address, return, prepaid and opt-out writes.
+- Both `/api/eval` test hooks; desk console with takeover, KPIs and an AI health tab.
+- Web chat, Twilio WhatsApp sandbox adapter (one message a turn, 3 s apart, 429 retried), poller (off by default),
+  one reminder after 30 minutes. Dockerfile, CI (tests, lint, types, Docker build and `/health`), Render blueprint.
 
 **Known gaps**
-- No channel reaches a real customer's own number. The poller's openings wait in the chat thread or on a linked
-  WhatsApp tester. A real channel (WhatsApp Business) is the next step.
-- Hindi and Tamil sentences need a native speaker's review. Telugu and Kannada replies fall back to English.
-- The same-day slot cutoffs are unconfirmed ([D17](docs/decisions.md)); how the payment link reaches the customer
-  is open.
-- No per-brand config, no cost-per-rescued-shipment report beyond the console estimate, no runbook yet.
-- Voice notes and location pins are not read (the customer is asked to type).
-
-**Free plan limits.** The free Render plan has no persistent disk, so the SQLite database and the in-memory
-conversations are lost on every restart, redeploy and idle spin-down (about 15 minutes), and the first request
-after that takes about a minute. Fine for the hooks and a demo; not for real customers (paid instance and a disk).
+- No channel reaches a real customer's own number yet; Hindi and Tamil wording needs a native speaker; Telugu and
+  Kannada replies fall back to English.
+- The same-day slot cutoffs are unconfirmed; no per-brand config, no runbook.
+- **Free Render plan:** no persistent disk, so the database and open conversations are lost on restart, redeploy and
+  idle spin-down (about 15 minutes), and the first request after that takes about a minute. Fine for the hooks and a
+  demo, not for real customers.
 
 Documents: [discovery note](docs/discovery.md) · [decisions D1 to D30](docs/decisions.md) ·
 [handoff](docs/handoff.md) · [Render steps](docs/deploy-render.md).
