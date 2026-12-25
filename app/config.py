@@ -52,6 +52,19 @@ class Settings:
     twilio_whatsapp_from: str = field(
         default="", repr=False
     )  # e.g. whatsapp:+14155238886 (the sandbox number)
+    twilio_voice_from: str = field(default="", repr=False)  # TWILIO_VOICE_FROM: the number calls come from
+    calls_enabled: bool = False  # CALLS_ENABLED: the phone step. Off by default
+    calls_allowed_numbers: str = field(
+        default="", repr=False
+    )  # CALLS_ALLOWED_NUMBERS: comma list; only these
+    public_base_url: str = (
+        ""  # PUBLIC_BASE_URL: this service's public https address (Twilio signs requests to it)
+    )
+    calls_gemini_seconds: float = 3.0  # on a call the model gets this long, then the keys are offered
+    calls_quiet_start: str = "21:00"  # IST: no call from this time...
+    calls_quiet_end: str = "09:00"  # ...until this time
+    calls_machine_detection: bool = True  # ask Twilio to tell a person from a voicemail
+    whatsapp_status_callback: bool = False  # WHATSAPP_STATUS_CALLBACK: ask Twilio to report failed deliveries
     twilio_webhook_url: str = ""  # the exact URL set in the Twilio console: part of what its signature covers
     llm_stop_confidence: float = 0.85  # the model's opt_out at or above this is a real STOP
     llm_breaker_after: int = 3  # consecutive failures before the model is skipped for a while
@@ -69,6 +82,26 @@ class Settings:
     slot_cutoff_morning: str = "08:00"
     slot_cutoff_afternoon: str = "11:00"
     slot_cutoff_evening: str = "15:00"
+
+    def voice_ready(self) -> bool:
+        """The phone step runs only when it is switched on and every part of it is set."""
+        return bool(
+            self.calls_enabled
+            and self.twilio_account_sid
+            and self.twilio_auth_token
+            and self.twilio_voice_from
+            and self.public_base_url.startswith("https://")
+            and self.allowed_call_numbers()
+        )
+
+    def allowed_call_numbers(self) -> frozenset[str]:
+        """The last 10 digits of each allowed number (a +91 and a plain 10-digit form are the same number)."""
+        out = set()
+        for raw in self.calls_allowed_numbers.split(","):
+            digits = "".join(c for c in raw if c.isdigit())
+            if len(digits) >= 10:
+                out.add(digits[-10:])
+        return frozenset(out)
 
     @property
     def whatsapp_enabled(self) -> bool:
@@ -119,6 +152,17 @@ class Settings:
             twilio_auth_token=e.get("TWILIO_AUTH_TOKEN", ""),
             twilio_whatsapp_from=e.get("TWILIO_WHATSAPP_FROM", ""),
             twilio_webhook_url=e.get("TWILIO_WEBHOOK_URL", ""),
+            twilio_voice_from=e.get("TWILIO_VOICE_FROM", ""),
+            calls_enabled=e.get("CALLS_ENABLED", "false").strip().lower() in ("1", "true", "yes", "on"),
+            calls_allowed_numbers=e.get("CALLS_ALLOWED_NUMBERS", ""),
+            public_base_url=e.get("PUBLIC_BASE_URL", "").strip().rstrip("/"),
+            calls_gemini_seconds=float(e.get("CALLS_GEMINI_SECONDS", "3")),
+            calls_quiet_start=e.get("CALLS_QUIET_START", "21:00"),
+            calls_quiet_end=e.get("CALLS_QUIET_END", "09:00"),
+            calls_machine_detection=e.get("CALLS_MACHINE_DETECTION", "true").strip().lower()
+            in ("1", "true", "yes", "on"),
+            whatsapp_status_callback=e.get("WHATSAPP_STATUS_CALLBACK", "false").strip().lower()
+            in ("1", "true", "yes", "on"),
             llm_stop_confidence=float(e.get("LLM_STOP_CONFIDENCE", "0.85")),
             llm_breaker_after=int(e.get("LLM_BREAKER_AFTER", "3")),
             llm_thinking_level=(e.get("LLM_THINKING_LEVEL") or "").lower() or None,

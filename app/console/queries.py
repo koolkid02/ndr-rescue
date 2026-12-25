@@ -20,11 +20,14 @@ SELECT k.id, n.shipment_awb, s.brand, n.reason_code, n.attempt_no, k.state, k.ou
          ORDER BY created_at DESC LIMIT 1) AS handoff_reason,
        (SELECT assigned_to FROM handoffs h WHERE h.case_id = k.id AND h.closed_at IS NULL
          ORDER BY created_at DESC LIMIT 1) AS assigned_to,
-       EXISTS(SELECT 1 FROM opt_outs o WHERE o.case_id = k.id) AS opted_out
+       EXISTS(SELECT 1 FROM opt_outs o WHERE o.case_id = k.id) AS opted_out,
+       (SELECT status FROM calls c WHERE c.case_id = k.id) AS call_status,
+       (SELECT outcome FROM calls c WHERE c.case_id = k.id) AS call_outcome
 FROM cases k JOIN ndr_events n ON n.ndr_id = k.ndr_id JOIN shipments s ON s.awb = n.shipment_awb
 """
 _COLS = ("case_id", "awb", "brand", "reason_code", "attempt_no", "state", "outcome", "language",
-         "created_at", "resolved_at", "last_at", "handoff_reason", "assigned_to", "opted_out")  # fmt: skip
+         "created_at", "resolved_at", "last_at", "handoff_reason", "assigned_to", "opted_out",
+         "call_status", "call_outcome")  # fmt: skip
 
 
 def list_cases(conn: sqlite3.Connection, *, state: str | None = None, reason: str | None = None,

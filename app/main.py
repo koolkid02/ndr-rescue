@@ -11,7 +11,7 @@ from fastapi import FastAPI
 
 from app.agent.rules import parse_clock
 from app.agent.service import ConversationService
-from app.chat import eval_hooks, whatsapp
+from app.chat import eval_hooks, voice, whatsapp
 from app.chat import web as web_chat
 from app.config import Settings
 from app.console import router as console
@@ -67,6 +67,7 @@ def create_app(
     classifier: IntentClassifier | None = None,
     whatsapp_sender: whatsapp.Sender | None = None,
     monotonic: Callable[[], float] = time.monotonic,
+    call_placer: voice.CallPlacer | None = None,
 ) -> FastAPI:
     settings = settings or Settings.from_env()
     conn = connect(settings.db_path, shared=True)
@@ -86,7 +87,12 @@ def create_app(
         if not settings.tms_api_key:
             raise ValueError("POLLER_ENABLED=true needs TMS_API_KEY in the environment")
         poller = Poller(service, settings.tms_api_key, max_per_run=settings.poller_max_per_run)
-    for clock_setting in (settings.reminder_quiet_start, settings.reminder_quiet_end):
+    for clock_setting in (
+        settings.reminder_quiet_start,
+        settings.reminder_quiet_end,
+        settings.calls_quiet_start,
+        settings.calls_quiet_end,
+    ):
         parse_clock(clock_setting)  # a typo in a time setting stops the start-up, it is not found at night
 
     @asynccontextmanager
@@ -120,6 +126,7 @@ def create_app(
     eval_hooks.install(app, settings, service)
     console.install(app, settings, service)
     web_chat.install(app, service)
+    voice.install(app, settings, service, call_placer)
     whatsapp.install(app, settings, service, whatsapp_sender)
     return app
 

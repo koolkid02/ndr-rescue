@@ -58,6 +58,10 @@ separately from the samples, but we fixed some bugs they exposed, by cause, so l
   opted-out customer.
 - **Channels (`app/chat`)**: eval hooks; web chat page; Twilio WhatsApp sandbox adapter (signed webhook, background
   ack, MessageSid dedupe, one message per turn, 3 s gap, 429 wait and retry, D30).
+- **Phone call (branch `call-step`, not merged)**: `app/chat/voice.py`, `voice_text.py`, `app/db/calls.py`, migration 0005. One call
+  per case before the desk, or at once after a failed WhatsApp delivery. Off by default (`CALLS_ENABLED`, `CALLS_ALLOWED_NUMBERS`,
+  `PUBLIC_BASE_URL`, `TWILIO_VOICE_FROM`). `scripts/call_test.py` is the line test. Not yet seen: Twilio's real signature
+  (the tunnel test showed none), Hindi and Tamil voices, a whole call on the deployed service. D32.
 - **Poller and reminders**: `app/poller.py` (off by default; needs `POLLER_ENABLED` and `TMS_API_KEY`), reminders
   after 30 minutes then the desk after 30 more, quiet hours 21:00 to 09:00 IST, polled and WhatsApp cases only.
 - **Data**: SQLite migrations 0001 to 0004, matching `docs/schema.dbml`.

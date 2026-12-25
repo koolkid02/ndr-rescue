@@ -28,6 +28,7 @@ class Env:
         free_replies: bool = False,
         settings_extra: dict[str, Any] | None = None,
         whatsapp_sender: object = None,
+        call_placer: object = None,
     ):
         self.clock = FakeClock()
         self.fake = FakeTms(today=MON, clock=self.clock, api_key=KEY)
@@ -52,6 +53,7 @@ class Env:
             monotonic=self.clock.now,  # the rate limiter runs on the fake clock: a wait costs no real time
             classifier=classifier,  # type: ignore[arg-type]
             whatsapp_sender=whatsapp_sender,  # type: ignore[arg-type]
+            call_placer=call_placer,  # type: ignore[arg-type]
         )
         self.http = TestClient(self.app)
 

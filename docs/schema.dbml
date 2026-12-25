@@ -95,6 +95,18 @@ Table pii_channel_links {
   }
 }
 
+Table calls {
+  id text [pk]
+  case_id text [not null, unique, ref: - cases.id, note: 'one call per case at most. No phone number here: it is read from pii_customers when the call is placed']
+  via text [not null, note: 'reminder, delivery_failed']
+  status text [not null, note: 'pending, queued, in_progress, completed, no_answer, busy, voicemail, failed, canceled']
+  outcome text [note: 'booked, stopped, person, no_input, link_sent; null until the call ends']
+  turns integer [not null, default: 0, note: 'prompts played: repeated webhook deliveries of the same turn are ignored']
+  twilio_call_sid text [note: 'Twilio id for the call']
+  created_at text [not null]
+  updated_at text [not null]
+}
+
 // ---------- Conversation ----------
 
 Table messages {

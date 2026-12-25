@@ -124,6 +124,7 @@ class ConversationService:
         self.started_at = self._rt.clock()  # for "since last restart" in the console
         self.on_system_message: Callable[[str, list[str]], None] | None = None  # background messages
         self._rt.notify = self._notify
+        self.calls: Any = None  # the phone step (app/chat/voice.py), when switched on
         self.on_desk_reply: Callable[[str, str], None] | None = None  # a chat channel pushes the desk's words
         self._by_ndr: dict[str, str] = {}
 
@@ -325,7 +326,7 @@ class ConversationService:
         never an eval-hook one). Never after STOP or a handoff, and no reminder at night (IST, configurable):
         it waits for the morning. Each case is looked at inside its own lock, just before anything is sent."""
         now = self._rt.clock()
-        done = {"reminded": 0, "to_desk": 0}
+        done: dict[str, int] = {"reminded": 0, "to_desk": 0}
         rows = self._rt.conn.execute(
             "SELECT id, reminder_count FROM cases WHERE state IN ('messaged', 'replied', 'confirming')"
         ).fetchall()
@@ -336,7 +337,11 @@ class ConversationService:
             with self._lock_for(case_id):
                 kind = self._reminder_step(conv, int(reminded), now)
             if kind:
-                done[kind] += 1
+                done[kind] = done.get(kind, 0) + 1
+        if self.calls is not None:
+            placed = self.calls.place_pending(now)  # a failed WhatsApp delivery waits here through the night
+            if placed:
+                done["called"] = done.get("called", 0) + placed
         return done
 
     def _reminder_step(self, conv: Conversation, reminded: int, now: datetime) -> str | None:
@@ -363,10 +368,38 @@ class ConversationService:
             self._notify(cid, [text])
             return "reminded"
         if now >= agent + timedelta(minutes=s.reminder_desk_after_minutes):
+            if self.calls is not None:  # one phone call before the desk: placed, waiting, or not allowed
+                verdict = self.calls.plan(conv, "reminder", now)
+                if verdict == "placed":
+                    return "called"
+                if verdict in ("wait", "busy"):
+                    return None
+                if verdict == "desk":
+                    return "to_desk"
             handoff(self._rt, conv, "no_reply_after_reminder")
             db.audit(conn, cid, str(uuid.uuid4()), "reminder", "to_desk", {}, now)
             return "to_desk"
         return None
+
+    # ------------------------------------------------------------------ the phone step
+
+    def conversation(self, case_id: str) -> Conversation | None:
+        return self._rt.conversations.get(case_id)
+
+    def lock(self, case_id: str) -> Any:
+        return self._lock_for(case_id)
+
+    def to_desk(self, case_id: str, reason: str) -> None:
+        """Hand a case to the desk (once; never after STOP)."""
+        with self._lock_for(case_id):
+            conv = self._rt.conversations.get(case_id)
+            if (
+                conv is None
+                or conv.stage in ("opted_out", "handoff")
+                or db.case_opted_out(self._rt.conn, case_id)
+            ):
+                return
+            handoff(self._rt, conv, reason)
 
     # ------------------------------------------------------------------ desk actions (the console)
 

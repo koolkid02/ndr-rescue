@@ -23,6 +23,7 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+import uuid
 from collections import OrderedDict
 from collections.abc import Callable
 from typing import Protocol
@@ -89,8 +90,9 @@ class TwilioSender:
     def __init__(
         self, account_sid: str, auth_token: str, from_number: str, *, post: Post = _urllib_post,
         sleep: Callable[[float], None] = time.sleep, clock: Callable[[], float] = time.monotonic,
-        timeout: float = 10.0, min_gap: float = MIN_GAP,
+        timeout: float = 10.0, min_gap: float = MIN_GAP, status_callback: str = "",
     ) -> None:  # fmt: skip
+        self._status_callback = status_callback
         self._clock, self._gap = clock, min_gap
         self._last: float | None = None
         self._pace = threading.Lock()
@@ -107,9 +109,10 @@ class TwilioSender:
         return "TwilioSender(<keys hidden>)"
 
     def send(self, to: str, text: str) -> None:
-        body = urllib.parse.urlencode(
-            {"To": _whatsapp(to), "From": _whatsapp(self._from), "Body": text}
-        ).encode()
+        fields = {"To": _whatsapp(to), "From": _whatsapp(self._from), "Body": text}
+        if self._status_callback:
+            fields["StatusCallback"] = self._status_callback  # Twilio reports failed deliveries here
+        body = urllib.parse.urlencode(fields).encode()
         headers = {"Authorization": self._auth, "Content-Type": "application/x-www-form-urlencoded"}
         with self._pace:  # one sender at a time, so the gap holds across threads
             for attempt in range(1, MAX_ATTEMPTS + 1):
@@ -175,6 +178,28 @@ class WhatsAppChannel:
         ):  # checked again, right before sending
             self._send(phone, [text], case_id)
 
+    def delivery_report(self, params: dict[str, str]) -> None:
+        state = params.get("MessageStatus", "")
+        if state not in ("failed", "undelivered"):
+            return  # delivered, read and the rest are not proof of anything: only a failure matters here
+        if not self._first_seen(f"{params.get('MessageSid', '')}:{state}"):
+            return  # the same report again
+        case_id = db.channel_case(self._service.conn, params.get("To", ""))
+        if case_id is None:
+            return
+        now = self._service.now()
+        db.audit(
+            self._service.conn,
+            case_id,
+            str(uuid.uuid4()),
+            "message",
+            "delivery_failed",
+            {"status": state},
+            now,
+        )
+        if self._service.calls is not None:
+            self._service.calls.on_delivery_failed(case_id, now)
+
     # ------------------------------------------------------------------ inbound
 
     def _first_seen(self, sid: str) -> bool:
@@ -229,12 +254,16 @@ def install(app: FastAPI, settings: Settings, service: ConversationService, send
     """Mounts the webhook only when the adapter is fully configured (or a sender is injected for a test)."""
     if not settings.whatsapp_enabled:
         return
+    status_url = settings.twilio_webhook_url.removesuffix("/twilio") + "/status"
     channel = WhatsAppChannel(
         service,
         lambda: service.conn,
         sender
         or TwilioSender(
-            settings.twilio_account_sid, settings.twilio_auth_token, settings.twilio_whatsapp_from
+            settings.twilio_account_sid,
+            settings.twilio_auth_token,
+            settings.twilio_whatsapp_from,
+            status_callback=status_url if settings.whatsapp_status_callback else "",
         ),
     )
     router = APIRouter(prefix="/api/whatsapp")
@@ -250,5 +279,17 @@ def install(app: FastAPI, settings: Settings, service: ConversationService, send
             raise HTTPException(403)
         background.add_task(channel.inbound, params)  # after the answer: the model can take 8 s
         return Response("<Response/>", media_type="text/xml")
+
+    @router.post("/status")
+    async def status(request: Request) -> Response:
+        """Twilio's report on a message we sent. A failed or undelivered one means the customer was not
+        reached in chat: the phone step may call at once instead of waiting for the reminder."""
+        raw = (await request.body()).decode("utf-8", errors="replace")
+        params = dict(urllib.parse.parse_qsl(raw, keep_blank_values=True))
+        signature = request.headers.get("X-Twilio-Signature", "")
+        if not signature or not verify_signature(settings.twilio_auth_token, status_url, params, signature):
+            raise HTTPException(403)
+        channel.delivery_report(params)
+        return Response(status_code=204)
 
     app.include_router(router)

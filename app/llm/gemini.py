@@ -11,7 +11,9 @@ import json
 import time
 import urllib.error
 import urllib.request
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
+from contextvars import ContextVar
 from typing import Any
 
 from app.llm.intent import INTENTS, IntentRequest, IntentResult
@@ -79,6 +81,19 @@ def _error_kind(raw: bytes) -> tuple[str, float]:
         return str(err.get("status", "UNKNOWN")), float(str(delay).rstrip("s") or 0)
     except (ValueError, TypeError, AttributeError):
         return "UNPARSEABLE_ERROR", 0.0
+
+
+_BUDGET: ContextVar[float | None] = ContextVar("llm_budget", default=None)
+
+
+@contextmanager
+def time_budget(seconds: float) -> Iterator[None]:
+    """Inside this block a model call gets at most `seconds` (a call cannot wait): then the rules."""
+    token = _BUDGET.set(seconds)
+    try:
+        yield
+    finally:
+        _BUDGET.reset(token)
 
 
 class GeminiClassifier:
@@ -175,8 +190,9 @@ class GeminiClassifier:
             )
 
         body = self._body(req)
-        deadline = start + self._timeout  # one budget for the call and its single retry
-        remaining = self._timeout
+        budget = self._timeout if _BUDGET.get() is None else min(self._timeout, _BUDGET.get() or 0.0)
+        deadline = start + budget  # one budget for the call and its single retry
+        remaining = budget
         for attempt in (1, 2):
             try:
                 code, raw = self._post(url, headers, body, remaining)

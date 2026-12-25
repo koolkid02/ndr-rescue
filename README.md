@@ -76,7 +76,8 @@ cp .env.example .env         # then fill in the values
 - Guard and masking; rules in English, Hinglish, Hindi and Tamil; optional Gemini classifier; fixed replies by default.
 - TMS client with retries, rate limit and pagination; idempotent re-attempt, address, return, prepaid and opt-out writes.
 - Both `/api/eval` test hooks; desk console with takeover, KPIs and an AI health tab.
-- Web chat, Twilio WhatsApp sandbox adapter (one message a turn, 3 s apart, 429 retried), poller (off by default),
+- One automated phone call before the desk (Twilio Voice, `CALLS_ENABLED`, off by default, allowed numbers only; keypad or
+  speech; `docs/decisions.md` D32). Web chat, Twilio WhatsApp sandbox adapter (one message a turn, 3 s apart, 429 retried), poller (off by default),
   one reminder after 30 minutes. Dockerfile, CI (tests, lint, types, Docker build and `/health`), Render blueprint.
 
 **Known gaps**

@@ -429,3 +429,24 @@ again; a 5xx or network error waits 1 s. Four tries, then it gives up and logs t
 4xx are not retried. **Why.** Several short messages in a row arrive out of order or trip the sender's rate limit.
 **Cost.** A turn that needs a model call plus the 3 s gap feels slower; the web chat and the eval hooks are not
 touched (they still return a list of replies).
+
+## D32. The phone call (2026-12-25, branch `call-step`, off by default)
+**Choice.** `app/chat/voice.py` is a channel like WhatsApp: Twilio calls the customer and what they press or say goes
+through the same turn function (`handle`) as typed text. Masking, routing, booking and STOP are untouched; the phone only
+turns a key into the words chat already understands ("tomorrow evening", "yes", "STOP"). **When.** At the desk step of
+the reminder pass, one call before the hand-over; at once if Twilio reports a WhatsApp message failed or undelivered
+(`WHATSAPP_STATUS_CALLBACK`, off by default). Never 21:00 to 09:00 IST (a call due then waits for 09:00), never after STOP
+or when a person has the case, only to numbers in `CALLS_ALLOWED_NUMBERS`, only for polled and WhatsApp cases (never the
+eval hooks). The `calls` table holds one row per case, so a second call cannot exist. **Never retried.** A lost answer to
+"place a call" could ring the customer twice, so any error sends the case to the desk. **What it says.** Fixed sentences
+(`voice_text.py`), each under 20 words, in English, Hinglish, Hindi or Tamil: automated assistant, the brand, "your
+delivery". Never the name, address, item or amount, since someone else may pick up. **Keys.** 1 morning, 2 afternoon, 3
+evening on the next day that has the slot, 0 a person, 9 STOP (a real STOP through the normal path); the choice is read
+back and needs 1 to confirm. A change of address, a return or paying online is not for the phone: the chat link is sent
+when the customer has a chat open, else the desk. **The model** gets 3 seconds on a call (`time_budget` in the Gemini
+adapter, the only change outside the phone files), then the rules answer and the keys are offered again. **Safety.** Every
+webhook is signature-checked; a repeat of the same turn gets the same TwiML and does nothing twice; no `<Record>`, no
+recording parameters; no speech text or number in logs or the timeline (kinds and counts only). **Cost and risk.** Twilio
+hears the raw audio to transcribe it (see `docs/discovery.md`). The Hindi and Tamil wording and voices are unreviewed, and
+the real Twilio signature on the deployed service has not yet been seen: in the line test through a tunnel Twilio's
+requests arrived with no `X-Twilio-Signature`.
