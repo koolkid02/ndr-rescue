@@ -23,11 +23,26 @@ from app.agent.service import (
     DeskCloseRefused,
     DeskFields,
 )
+from app.chat.voice import DemoCallRefused
 from app.config import Settings
 from app.console import ai_health, queries
 
 PAGE = Path(__file__).parent / "page.html"
 Outcome = Literal["reattempt", "address_update", "prepaid", "rto", "closed_politely", "no_reply"]
+
+
+DEMO_CALL_REFUSALS = {
+    "not_set_up": (
+        409,
+        "Demo calls are not set up: DEMO_CALL_NUMBER must be set and also be in CALLS_ALLOWED_NUMBERS.",
+    ),
+    "not_demo": (400, "Only demo cases can be rung from here."),
+    "finished": (409, "This demo case is finished. Create new demo cases."),
+    "stopped": (409, "This customer has said STOP: no calls."),
+    "night": (409, "No calls between 21:00 and 09:00 IST."),
+    "ringing": (409, "A call is already in progress."),
+    "not_placed": (502, "Twilio did not accept the call (the timeline has its error number)."),
+}
 
 
 class DeskReply(BaseModel):
@@ -74,6 +89,9 @@ def install(app: FastAPI, settings: Settings, service: ConversationService) -> N
         summary = queries.case_summary(conn, case_id)
         if summary is None:
             raise HTTPException(404, "No such case.")
+        summary["can_call"] = bool(
+            summary["demo"] and service.calls is not None and service.calls.demo_ready()
+        )
         summary["chat_link"] = (
             f"/c/{service.chat_token(case_id)}"  # the customer's private chat (a secret URL)
         )
@@ -114,6 +132,20 @@ def install(app: FastAPI, settings: Settings, service: ConversationService) -> N
             raise HTTPException(
                 409, "Enough demo cases already: they are samples, not for filling the database."
             ) from None
+
+    @router.post("/cases/{case_id}/call")
+    def call_demo(case_id: str, _: str = Depends(desk_user)) -> dict[str, object]:
+        """Ring DEMO_CALL_NUMBER for a demo case. The number is never in the answer or the logs."""
+        if service.calls is None:
+            raise HTTPException(404, "Phone calls are not switched on.")
+        if queries.case_summary(conn, case_id) is None:
+            raise HTTPException(404, "No such case.")
+        try:
+            service.calls.call_demo(case_id, service.now())
+        except DemoCallRefused as e:
+            code, text = DEMO_CALL_REFUSALS.get(e.reason, (409, "The call was not placed."))
+            raise HTTPException(code, text) from None
+        return {"ok": True, "call": "queued"}
 
     @router.post("/refresh-delivery")
     def refresh_delivery(_: str = Depends(desk_user)) -> dict[str, int]:

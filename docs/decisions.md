@@ -450,3 +450,26 @@ recording parameters; no speech text or number in logs or the timeline (kinds an
 hears the raw audio to transcribe it (see `docs/discovery.md`). The Hindi and Tamil wording and voices are unreviewed, and
 the real Twilio signature on the deployed service has not yet been seen: in the line test through a tunnel Twilio's
 requests arrived with no `X-Twilio-Signature`.
+
+## D33. Trial mode for unsigned voice webhooks, the demo button, and an assistant that answers (2026-12-25)
+**Trial mode (a trade-off, trial accounts only).** In the line test through a tunnel, every request from Twilio arrived
+with no `X-Twilio-Signature` (and none of Twilio's usual headers; one carried `Cf-Worker`). The signature check is the
+only thing that proves a webhook is Twilio's, so it stays mandatory. `CALLS_TRIAL_MODE` (off by default) adds one narrow
+exception for the voice webhooks only: an unsigned request is accepted if it carries (1) a random secret made for that one
+call, in the URLs we gave Twilio when placing it, (2) our own account SID and (3) the call SID Twilio returned when we
+placed it, and the call has not ended. The secret is 24 random bytes; only its hash is stored, and it is emptied the moment
+the call ends (our hang-up or Twilio's status). A request with a signature that does not verify is refused in every mode.
+WhatsApp stays strict. What this gives up: an attacker who learned a live call's URL (with its secret) and its call SID could
+drive that one call until it ends. The risk is bounded by one call, minutes, an allowed number and the STOP rule. Turn it off
+for any real deployment. In trial mode the placing request carries only To, From, Url and StatusCallback (a trial account
+refused other fields); if Twilio refuses, its error number is logged, never the number or its message.
+**Demo button.** A demo case can be rung from the console ("Call my phone") at `DEMO_CALL_NUMBER`, which must also be on
+`CALLS_ALLOWED_NUMBERS`; no reminder wait, and a demo case may be rung again. STOP and the 21:00 to 09:00 rule still apply;
+a case that is not a demo, or is finished, is refused. The number is never shown, logged or stored.
+**Assistant, not a menu.** The call opens with "You can just tell me when you would like it, or press a key" and reads the
+key list only after a misunderstanding or silence. The turn function's reply keys are exposed (`last_turn`) so the phone
+can answer: who is this, a bot, a scam, a discount (no promise) in phone sentences with no item, name, address or amount.
+"Why did it fail" and "I already paid" are not understood by the turn function, so the phone layer answers them (by reason
+code; "the desk can check payments") and asks for a day and time. A reply the model wrote is spoken only where reply_policy
+made it free and it passes a phone check (no digit, item or name); otherwise the fixed phone sentence is used.
+The read-back is "say yes, or press 1".

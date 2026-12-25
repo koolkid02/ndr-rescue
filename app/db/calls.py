@@ -54,10 +54,45 @@ def set_status(conn: sqlite3.Connection, case_id: str, status: str, now: datetim
                sid: str | None = None, outcome: str | None = None) -> None:  # fmt: skip
     conn.execute(
         "UPDATE calls SET status = ?, twilio_call_sid = COALESCE(?, twilio_call_sid),"
-        " outcome = COALESCE(?, outcome), updated_at = ? WHERE case_id = ?",
-        (status, sid, outcome, now.isoformat(), case_id),
+        " outcome = COALESCE(?, outcome), updated_at = ?,"
+        " secret_hash = CASE WHEN ? IN ('completed','no_answer','busy','voicemail','failed','canceled')"
+        " THEN NULL ELSE secret_hash END WHERE case_id = ?",
+        (status, sid, outcome, now.isoformat(), status, case_id),
     )
     conn.commit()
+
+
+def set_secret(conn: sqlite3.Connection, case_id: str, secret_hash: str | None) -> None:
+    conn.execute("UPDATE calls SET secret_hash = ? WHERE case_id = ?", (secret_hash, case_id))
+    conn.commit()
+
+
+def secret_hash(conn: sqlite3.Connection, case_id: str) -> tuple[str | None, str | None, str] | None:
+    """(hash of the call's secret, Twilio's call id, status) or None. The hash is gone when the call ends."""
+    row = conn.execute(
+        "SELECT secret_hash, twilio_call_sid, status FROM calls WHERE case_id = ?", (case_id,)
+    ).fetchone()
+    return None if row is None else (row[0], row[1], str(row[2]))
+
+
+def restart_demo(conn: sqlite3.Connection, case_id: str, now: datetime) -> None:
+    """A demo case may be rung again: its row starts over. (Any other case keeps its single call.)"""
+    conn.execute(
+        "INSERT INTO calls (id, case_id, via, status, created_at, updated_at)"
+        " VALUES (?, ?, 'demo', 'pending', ?, ?)"
+        " ON CONFLICT(case_id) DO UPDATE SET via = 'demo', status = 'pending', outcome = NULL, turns = 0,"
+        " twilio_call_sid = NULL, secret_hash = NULL, updated_at = excluded.updated_at",
+        (str(uuid.uuid4()), case_id, now.isoformat(), now.isoformat()),
+    )
+    conn.commit()
+
+
+def awb_of(conn: sqlite3.Connection, case_id: str) -> str | None:
+    row = conn.execute(
+        "SELECT n.shipment_awb FROM cases k JOIN ndr_events n ON n.ndr_id = k.ndr_id WHERE k.id = ?",
+        (case_id,),
+    ).fetchone()
+    return str(row[0]) if row else None
 
 
 def next_turn(conn: sqlite3.Connection, case_id: str, now: datetime) -> int:

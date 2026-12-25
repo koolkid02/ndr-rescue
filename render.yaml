@@ -40,3 +40,16 @@ services:
         value: "false"
       - key: LLM_MAX_RPM
         value: "12"
+      # The phone step (Twilio Voice): off unless CALLS_ENABLED is true AND the others are set in the dashboard.
+      - key: CALLS_ENABLED
+        value: "false"
+      - key: TWILIO_VOICE_FROM
+        sync: false            # a voice-capable Twilio number, like +1...
+      - key: PUBLIC_BASE_URL
+        sync: false            # https://<this service>.onrender.com, no trailing slash
+      - key: CALLS_ALLOWED_NUMBERS
+        sync: false            # comma list: only these numbers are ever called
+      - key: DEMO_CALL_NUMBER
+        sync: false            # the console's "Call my phone" button rings this one (also on the allowed list)
+      - key: CALLS_TRIAL_MODE
+        value: "false"         # true only if a trial account's webhooks arrive unsigned: see docs/decisions.md D33

@@ -65,6 +65,7 @@ class TurnState(TypedDict, total=False):
     action: Action
     reply_keys: list[tuple[str, dict[str, str]]]
     replies: list[str]
+    reply_policies: list[str]  # per reply: fixed, mixed or free (who wrote it); the phone reads this
 
 
 @dataclass
@@ -372,6 +373,7 @@ def build_graph(rt: Runtime) -> Any:
         conv.turns.extend(turn_kinds(state))  # after the model call: this turn is history for the next
         del conv.turns[:-12]
         texts: list[str] = []
+        policies: list[str] = []
         for key, extra in state.get("reply_keys", []):
             asked = key
             picked: tuple[str, str, Policy] | None = None
@@ -408,13 +410,14 @@ def build_graph(rt: Runtime) -> Any:
                 conv.unclear = max(0, conv.unclear - 1)  # an answered chat is not a miss
             db.add_agent_message(rt.conn, conv.case_id, template, conv.language, rt.clock(), rendered=shown)
             texts.append(shown)
+            policies.append(used.name.lower())
         if conv.language:
             kept = conv.stage == "opted_out" and db.keeps_rescue(rt.conn, conv.case_id)
             db.set_case(  # a confirmed rescue stays resolved after a later STOP
                 rt.conn, conv.case_id, "resolved" if kept else _case_state(conv), language=conv.language
             )
         audit(conv, state, "reply", "sent" if texts else "silent", {"count": len(texts)})
-        return {"replies": texts}
+        return {"replies": texts, "reply_policies": policies}
 
     g = StateGraph(TurnState)
     for name, fn in (("guard", guard), ("resolve", resolve_node), ("classify", classify), ("decide", decide_node),  # noqa: E501

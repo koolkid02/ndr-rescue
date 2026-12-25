@@ -173,6 +173,10 @@ async function drawDetail(id, quiet) {
   const take = el("button", "primary", held ? (held === mine ? "You hold this case" : "Held by " + held) : "Take over");
   take.disabled = !!held; take.onclick = async () => { try { await api("/cases/" + id + "/takeover", { method: "POST" }); drawDetail(id); refresh(); } catch (e) { alert(e.message); } };
   actions.append(take);
+  if (c.can_call) { const ring = el("button", "", "Call my phone"); ring.title = "Rings the demo number now (a demo case only)";
+    ring.onclick = async () => { try { await api("/cases/" + id + "/call", { method: "POST" }); $("status").textContent = "Calling the demo number..."; setTimeout(() => drawDetail(id), 2000); }
+      catch (e) { $("status").textContent = e.message; $("status").className = "err"; } };
+    actions.append(ring); }
   const ta = el("textarea"); ta.placeholder = "Note or reply (masked before it is stored)"; ta.value = keep;
   const send = el("button", "", "Send reply"); send.disabled = held !== mine || c.opted_out;
   if (c.opted_out) { ta.disabled = true; ta.placeholder = "Customer opted out: nothing can be sent to them"; }

@@ -90,6 +90,16 @@ class ConversationNotFound(Exception):
     pass
 
 
+@dataclasses.dataclass(frozen=True)
+class TurnInfo:
+    """What the last turn answered with, for a channel that cannot read the chat texts out (the phone):
+    the reply keys, who wrote each reply (fixed, mixed or free), and the texts."""
+
+    keys: tuple[str, ...]
+    policies: tuple[str, ...]
+    texts: tuple[str, ...]
+
+
 class ConversationService:
     def __init__(
         self,
@@ -124,6 +134,7 @@ class ConversationService:
         self.started_at = self._rt.clock()  # for "since last restart" in the console
         self.on_system_message: Callable[[str, list[str]], None] | None = None  # background messages
         self._rt.notify = self._notify
+        self.last_turn: dict[str, TurnInfo] = {}
         self.calls: Any = None  # the phone step (app/chat/voice.py), when switched on
         self.on_desk_reply: Callable[[str, str], None] | None = None  # a chat channel pushes the desk's words
         self._by_ndr: dict[str, str] = {}
@@ -303,6 +314,11 @@ class ConversationService:
                 handoff(self._rt, conv, "internal_error")
                 return [render("handoff", conv.language)]
             replies: list[str] = out.get("replies", [])
+            self.last_turn[conversation_id] = TurnInfo(
+                tuple(k for k, _ in out.get("reply_keys", [])),
+                tuple(out.get("reply_policies", [])),
+                tuple(replies),
+            )
             return replies
 
     def recover(self) -> None:

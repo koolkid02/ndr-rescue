@@ -60,6 +60,12 @@ class Settings:
     public_base_url: str = (
         ""  # PUBLIC_BASE_URL: this service's public https address (Twilio signs requests to it)
     )
+    calls_trial_mode: bool = (
+        False  # CALLS_TRIAL_MODE: accept an unsigned voice request that carries the call's own secret
+    )
+    demo_call_number: str = field(
+        default="", repr=False
+    )  # DEMO_CALL_NUMBER: where the console's demo button rings
     calls_gemini_seconds: float = 3.0  # on a call the model gets this long, then the keys are offered
     calls_quiet_start: str = "21:00"  # IST: no call from this time...
     calls_quiet_end: str = "09:00"  # ...until this time
@@ -93,6 +99,11 @@ class Settings:
             and self.public_base_url.startswith("https://")
             and self.allowed_call_numbers()
         )
+
+    def demo_call_ready(self) -> bool:
+        """The demo button needs the phone step on, a demo number, and that number on the allowed list."""
+        digits = "".join(c for c in self.demo_call_number if c.isdigit())[-10:]
+        return bool(self.voice_ready() and len(digits) == 10 and digits in self.allowed_call_numbers())
 
     def allowed_call_numbers(self) -> frozenset[str]:
         """The last 10 digits of each allowed number (a +91 and a plain 10-digit form are the same number)."""
@@ -157,6 +168,8 @@ class Settings:
             calls_allowed_numbers=e.get("CALLS_ALLOWED_NUMBERS", ""),
             public_base_url=e.get("PUBLIC_BASE_URL", "").strip().rstrip("/"),
             calls_gemini_seconds=float(e.get("CALLS_GEMINI_SECONDS", "3")),
+            calls_trial_mode=e.get("CALLS_TRIAL_MODE", "false").strip().lower() in ("1", "true", "yes", "on"),
+            demo_call_number=e.get("DEMO_CALL_NUMBER", ""),
             calls_quiet_start=e.get("CALLS_QUIET_START", "21:00"),
             calls_quiet_end=e.get("CALLS_QUIET_END", "09:00"),
             calls_machine_detection=e.get("CALLS_MACHINE_DETECTION", "true").strip().lower()

@@ -367,7 +367,8 @@ def test_the_opening_names_only_the_brand_and_your_delivery_and_offers_the_keys(
         and "your" in lines[0]
         and "delivery" in lines[0]
     )
-    assert "Press 1 for morning" in lines[1] and "0 for a person" in lines[1] and "9 to stop" in lines[1]
+    assert lines[1] == "You can just tell me when you would like it, or press a key."  # no menu read out
+    assert "Press 1" not in " ".join(lines)
     assert '<Gather input="speech dtmf"' in xml and 'numDigits="1"' in xml and 'language="en-IN"' in xml
     for forbidden in ("Test Person", "Kurta", "₹", "Rs", "rupee", "Bengaluru", "560", "MG Road", CUSTOMER):
         assert forbidden not in xml
@@ -410,7 +411,7 @@ def test_a_slot_key_is_read_back_and_one_confirms_the_booking() -> None:
     call_now(e, cid)
     token, _ = answered(e, cid)
     xml = gather(e, token, 1, Digits="2")
-    assert "afternoon" in " ".join(say_text(xml)) and "Press 1 to confirm" in " ".join(say_text(xml))
+    assert "afternoon" in " ".join(say_text(xml)) and "press 1 to confirm" in " ".join(say_text(xml))
     assert booked_for(e) == 0  # nothing is written until the customer confirms
     done = gather(e, token, 2, Digits="1")
     assert (
@@ -490,7 +491,7 @@ def test_speech_is_the_same_turn_as_a_typed_message() -> None:
     token, _ = answered(e, cid)
     xml = gather(e, token, 1, SpeechResult="tomorrow evening please", Confidence="0.9")
     said = " ".join(say_text(xml))
-    assert "evening" in said and "Press 1 to confirm" in said and booked_for(e) == 0
+    assert "evening" in said and "press 1 to confirm" in said and booked_for(e) == 0
     yes = gather(e, token, 2, SpeechResult="yes")
     assert "booked" in " ".join(say_text(yes)) and booked_for(e) == 1
     texts = [r[0] for r in rows(e, "SELECT masked_text FROM messages WHERE sender = 'customer'")]
