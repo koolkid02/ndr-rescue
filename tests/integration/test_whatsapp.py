@@ -262,9 +262,9 @@ def test_the_twilio_sender_posts_to_the_messages_api_with_basic_auth_and_never_l
 
     calls: list[tuple[str, dict[str, str], bytes]] = []
 
-    def post(url: str, headers: dict[str, str], body: bytes, timeout: float) -> tuple[int, bytes]:
+    def post(url: str, headers: dict[str, str], body: bytes, timeout: float) -> tuple[int, bytes, str]:
         calls.append((url, headers, body))
-        return (500, b"{}") if len(calls) == 1 else (201, b"{}")
+        return (500, b"{}", "") if len(calls) == 1 else (201, b"{}", "")
 
     s = TwilioSender(SID, TOKEN, "+14155238886", post=post, sleep=lambda _s: None)  # the prefix is added
     with caplog.at_level(logging.DEBUG):
@@ -289,3 +289,80 @@ def test_the_eval_hooks_behave_exactly_as_before_with_the_adapter_on() -> None:
         and e.fake.applied("DLVHOOK0001") == 1
     )
     assert out.sent == []  # the hooks never send through WhatsApp
+
+
+# ------------------------------------------------------------------ one message per turn, paced, 429 retried
+
+
+def test_all_the_replies_of_one_turn_go_out_as_one_message() -> None:
+    e, out = world()
+    inbound(e, "hi", sid="SM1")
+    n = len(out.sent)
+    inbound(e, "can I get a discount?", sid="SM2")  # two replies: the decline and the options
+    assert len(out.sent) == n + 1
+    assert "\n\n" in out.sent[-1][1] and "can't arrange that" in out.sent[-1][1]
+
+
+def test_a_very_long_turn_is_split_only_at_a_reply_boundary() -> None:
+    from app.chat.whatsapp import chunks
+
+    assert chunks(["a", "b", "c"]) == ["a\n\nb\n\nc"]
+    long = ["x" * 1000, "y" * 1000]
+    assert chunks(long) == long
+
+
+class Pace:
+    def __init__(self, statuses: list[tuple[int, str]]) -> None:
+        self.t, self.stamps, self.statuses, self.sleeps = 0.0, [], statuses, []
+
+    def sleep(self, s: float) -> None:
+        self.sleeps.append(s)
+        self.t += s
+
+    def post(self, url: str, headers: dict[str, str], body: bytes, timeout: float) -> tuple[int, bytes, str]:
+        self.stamps.append(self.t)
+        code, after = self.statuses.pop(0) if self.statuses else (201, "")
+        return code, b"{}", after
+
+
+def sender(p: Pace):  # type: ignore[no-untyped-def]
+    from app.chat.whatsapp import TwilioSender
+
+    return TwilioSender(SID, TOKEN, FROM, post=p.post, sleep=p.sleep, clock=lambda: p.t)
+
+
+def test_two_messages_are_at_least_three_seconds_apart() -> None:
+    p = Pace([])
+    s = sender(p)
+    for i in range(3):
+        s.send(PHONE, f"m{i}")
+    assert [b - a for a, b in zip(p.stamps, p.stamps[1:], strict=False)] == [3.0, 3.0]
+    p.t += 10  # a long quiet spell: no extra wait
+    s.send(PHONE, "later")
+    assert p.stamps[-1] - p.stamps[-2] == 10.0 and p.sleeps == [3.0, 3.0]
+
+
+def test_on_429_it_waits_as_told_and_retries_the_same_message() -> None:
+    p = Pace([(429, "7"), (429, ""), (201, "")])
+    sender(p).send(PHONE, "hello")
+    assert len(p.stamps) == 3
+    assert 7.0 in p.sleeps and 5.0 in p.sleeps  # the header, then a short default
+    assert all(b - a >= 3.0 for a, b in zip(p.stamps, p.stamps[1:], strict=False))
+
+
+def test_a_429_that_never_clears_gives_up_after_four_tries_and_a_huge_wait_is_capped() -> None:
+    from app.chat.whatsapp import SendFailed
+
+    p = Pace([(429, "9999")] * 4)
+    with pytest.raises(SendFailed, match="429"):
+        sender(p).send(PHONE, "hello")
+    assert len(p.stamps) == 4 and max(p.sleeps) == 60.0
+
+
+def test_a_client_error_is_not_retried() -> None:
+    from app.chat.whatsapp import SendFailed
+
+    p = Pace([(400, "")])
+    with pytest.raises(SendFailed):
+        sender(p).send(PHONE, "hello")
+    assert len(p.stamps) == 1

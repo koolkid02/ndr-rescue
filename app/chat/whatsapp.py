@@ -37,7 +37,11 @@ from app.messages.templates import render
 log = logging.getLogger("ndr.whatsapp")
 
 API = "https://api.twilio.com/2010-04-01/Accounts/{sid}/Messages.json"
-Post = Callable[[str, dict[str, str], bytes, float], tuple[int, bytes]]
+Post = Callable[[str, dict[str, str], bytes, float], tuple[int, bytes, str]]  # status, body, Retry-After
+MIN_GAP = 3.0  # seconds between two messages we send
+MAX_ATTEMPTS = 4
+MAX_WAIT = 60.0  # the longest we wait on one 429, whatever Retry-After says
+CHUNK = 1500  # Twilio refuses a body over 1600 characters
 
 
 class Sender(Protocol):
@@ -50,13 +54,31 @@ def verify_signature(token: str, url: str, params: dict[str, str], signature: st
     return hmac.compare_digest(expected, signature)
 
 
-def _urllib_post(url: str, headers: dict[str, str], body: bytes, timeout: float) -> tuple[int, bytes]:
+def _urllib_post(url: str, headers: dict[str, str], body: bytes, timeout: float) -> tuple[int, bytes, str]:
     req = urllib.request.Request(url, data=body, headers=headers, method="POST")
     try:
         with urllib.request.urlopen(req, timeout=timeout) as r:  # noqa: S310
-            return r.status, r.read()
+            return r.status, r.read(), ""
     except urllib.error.HTTPError as e:
-        return e.code, e.read()
+        return e.code, e.read(), e.headers.get("Retry-After", "")
+
+
+def _retry_after(value: str) -> float:
+    try:
+        return min(max(float(value), 1.0), MAX_WAIT)
+    except ValueError:
+        return 5.0  # no usable header: a short wait
+
+
+def chunks(texts: list[str]) -> list[str]:
+    """All the replies of one turn as one message; only a very long turn is split, at a reply boundary."""
+    out: list[str] = []
+    for t in texts:
+        if out and len(out[-1]) + 2 + len(t) <= CHUNK:
+            out[-1] += "\n\n" + t
+        else:
+            out.append(t)
+    return out
 
 
 def _whatsapp(number: str) -> str:
@@ -66,8 +88,12 @@ def _whatsapp(number: str) -> str:
 class TwilioSender:
     def __init__(
         self, account_sid: str, auth_token: str, from_number: str, *, post: Post = _urllib_post,
-        sleep: Callable[[float], None] = time.sleep, timeout: float = 10.0,
+        sleep: Callable[[float], None] = time.sleep, clock: Callable[[], float] = time.monotonic,
+        timeout: float = 10.0, min_gap: float = MIN_GAP,
     ) -> None:  # fmt: skip
+        self._clock, self._gap = clock, min_gap
+        self._last: float | None = None
+        self._pace = threading.Lock()
         self._sid, self._from, self._post, self._sleep, self._timeout = (
             account_sid,
             from_number,
@@ -85,16 +111,29 @@ class TwilioSender:
             {"To": _whatsapp(to), "From": _whatsapp(self._from), "Body": text}
         ).encode()
         headers = {"Authorization": self._auth, "Content-Type": "application/x-www-form-urlencoded"}
-        for attempt in (1, 2):  # one retry on a 5xx or a network error
-            try:
-                code, _ = self._post(API.format(sid=self._sid), headers, body, self._timeout)
-            except (TimeoutError, OSError):
-                code = 599
-            if code < 300:
-                return
-            if attempt == 2 or (400 <= code < 500 and code != 429):
-                raise SendFailed(f"twilio answered {code}")
-            self._sleep(1.0)
+        with self._pace:  # one sender at a time, so the gap holds across threads
+            for attempt in range(1, MAX_ATTEMPTS + 1):
+                self._wait_for_gap()
+                retry_after = ""
+                try:
+                    code, _, retry_after = self._post(API.format(sid=self._sid), headers, body, self._timeout)
+                except (TimeoutError, OSError):
+                    code = 599
+                self._last = self._clock()
+                if code < 300:
+                    return
+                if attempt == MAX_ATTEMPTS or (400 <= code < 500 and code != 429):
+                    raise SendFailed(f"twilio answered {code}")
+                if code == 429:
+                    self._sleep(_retry_after(retry_after))  # told to wait: wait that long, then try again
+                else:
+                    self._sleep(1.0)  # a 5xx or a network error
+
+    def _wait_for_gap(self) -> None:
+        if self._last is not None:
+            wait = self._gap - (self._clock() - self._last)
+            if wait > 0:
+                self._sleep(wait)
 
 
 class SendFailed(Exception):
@@ -117,7 +156,7 @@ class WhatsAppChannel:
     # ------------------------------------------------------------------ outbound
 
     def _send(self, to: str, texts: list[str], case_id: str) -> None:
-        for text in texts:
+        for text in chunks(texts):  # one message per turn
             try:
                 self._sender.send(to, text)
             except Exception as e:  # never log the number or the text

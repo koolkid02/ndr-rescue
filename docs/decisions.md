@@ -419,3 +419,13 @@ The pin cuts bad pincodes and typing, so the loop guard rarely fires; it does no
 - **Address after we ask**: the parser finds an address only through cue words (road, street...). In the address
   stage, after we asked, the first clause that is a house number then a name ("22 Palm Grove", "Flat 7 Green Meadows")
   is taken as the first line, unless a time, duration, date, yes/no, payment or claim is in the message.
+
+## D30. WhatsApp sending: one message a turn, paced, 429 retried (2026-12-25)
+**Choice.** The replies of one turn go out as one WhatsApp message (joined by a blank line; a turn over 1500
+characters is split at a reply boundary, since Twilio refuses a body over 1600). The sender keeps at least 3 seconds
+between two messages it sends, under one lock, so the gap holds across threads. On a 429 it waits as long as
+`Retry-After` says (5 s if the header is missing or unreadable, never more than 60 s) and sends the same message
+again; a 5xx or network error waits 1 s. Four tries, then it gives up and logs the class and case id only. Other
+4xx are not retried. **Why.** Several short messages in a row arrive out of order or trip the sender's rate limit.
+**Cost.** A turn that needs a model call plus the 3 s gap feels slower; the web chat and the eval hooks are not
+touched (they still return a list of replies).
