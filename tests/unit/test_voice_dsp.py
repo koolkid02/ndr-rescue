@@ -1,5 +1,6 @@
 """The audio helpers behind voice typing (app/chat/voice/voice_dsp.js), run with node. Skipped without node."""
 
+# ruff: noqa: E501
 from __future__ import annotations
 
 import json

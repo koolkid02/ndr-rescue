@@ -1,6 +1,7 @@
 """Voice on the chat page: off by default and then the page is untouched; on, the server only hands out two script
 files. Speech to text runs in the browser, so the server must never take audio and the script must never send any."""
 
+# ruff: noqa: E501
 from __future__ import annotations
 
 import re
