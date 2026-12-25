@@ -171,7 +171,15 @@ def main() -> None:
         missing = [
             n for n, v in (("account sid", sid), ("auth token", token), ("from number", from_)) if not v
         ]
-        raise SystemExit("not found in the environment: " + ", ".join(missing))
+        near = sorted(
+            k for k in os.environ if re.search(r"twilio|sid|token|secret|auth|phone|number", k, re.I)
+        )
+        raise SystemExit(  # names only, never values
+            "not found in the environment: "
+            + ", ".join(missing)
+            + "\nnames that look related here: "
+            + (", ".join(near) or "none")
+        )
     test = Test(token, "")
     proc: subprocess.Popen[str] | None = None
     public = a.public_url
