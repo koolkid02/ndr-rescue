@@ -110,6 +110,10 @@ def handler(t: Test) -> type[BaseHTTPRequestHandler]:
                     ", ".join(sorted(self.headers.keys())),
                     "\n    field names:",
                     ", ".join(sorted(params)),
+                    "\n    user agent:",
+                    self.headers.get("User-Agent", ""),
+                    "| cf-worker:",
+                    self.headers.get("Cf-Worker", ""),
                     flush=True,
                 )  # names only, never values
                 t.refused += 1
@@ -146,15 +150,21 @@ def handler(t: Test) -> type[BaseHTTPRequestHandler]:
     return H
 
 
-def tunnel(port: int) -> tuple[subprocess.Popen[str], str]:
-    p = subprocess.Popen(
-        ["cloudflared", "tunnel", "--url", f"http://localhost:{port}"],  # noqa: S607
-        stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True,
-    )  # fmt: skip
-    assert p.stderr is not None
+def tunnel(port: int, kind: str = "cloudflared") -> tuple[subprocess.Popen[str], str]:
+    if kind == "ssh":  # localhost.run: needs only ssh
+        cmd = ["ssh", "-o", "StrictHostKeyChecking=no", "-R", f"80:localhost:{port}", "nokey@localhost.run"]
+        pattern = r"https://[a-z0-9.-]+\.lhr\.life"
+        out, err = subprocess.PIPE, subprocess.STDOUT
+    else:
+        cmd = ["cloudflared", "tunnel", "--url", f"http://localhost:{port}"]
+        pattern = r"https://[a-z0-9-]+\.trycloudflare\.com"
+        out, err = subprocess.DEVNULL, subprocess.PIPE
+    p = subprocess.Popen(cmd, stdout=out, stderr=err, text=True)  # noqa: S603
+    stream = p.stdout if kind == "ssh" else p.stderr
+    assert stream is not None
     deadline = time.time() + 40
-    for line in p.stderr:
-        m = re.search(r"https://[a-z0-9-]+\.trycloudflare\.com", line)
+    for line in stream:
+        m = re.search(pattern, line)
         if m:
             return p, m.group(0)
         if time.time() > deadline:
@@ -241,6 +251,7 @@ def main() -> None:
     ap.add_argument(
         "--allow-unsigned", action="store_true", help="diagnosis only: answer unsigned requests too"
     )
+    ap.add_argument("--tunnel", choices=["cloudflared", "ssh"], default="cloudflared")
     ap.add_argument("--public-url", help="a public https address that reaches this machine's port")
     a = ap.parse_args()
     sid = env("TWILIO_ACCOUNT_SID", "Account_SID", "ACCOUNT_SID")
@@ -266,7 +277,7 @@ def main() -> None:
     proc: subprocess.Popen[str] | None = None
     public = a.public_url
     if not public:
-        proc, public = tunnel(a.port)
+        proc, public = tunnel(a.port, a.tunnel)
     test.public = public.rstrip("/")
     test.allow_unsigned = a.allow_unsigned
     server = HTTPServer(("127.0.0.1", a.port), handler(test))
