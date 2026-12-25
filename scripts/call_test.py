@@ -1,0 +1,185 @@
+"""Call your own verified number once: it says a sentence, takes one spoken reply and one key press.
+
+Run it yourself (the keys come from the environment; nothing is stored or committed):
+
+    ! TWILIO_ACCOUNT_SID=AC... TWILIO_AUTH_TOKEN=... TWILIO_VOICE_FROM=+1... \
+      uv run python scripts/call_test.py --to +91XXXXXXXXXX
+
+It starts a small web server on this machine and opens a temporary public address for it with `cloudflared`
+(or pass `--public-url https://... ` if you already have a tunnel to this port). Twilio fetches the call's script from
+that address and posts the replies back to it. Every request is checked against Twilio's signature. On a trial
+account the number must be verified in the Twilio console, and the call begins with Twilio's own "press any key"
+announcement before the sentence. This is a test of the phone line only: it prints what it heard on your terminal.
+The application itself never logs speech text or phone numbers.
+"""
+
+# ruff: noqa: E501
+from __future__ import annotations
+
+import argparse
+import base64
+import json
+import os
+import re
+import subprocess
+import sys
+import threading
+import time
+import urllib.parse
+import urllib.request
+from http.server import BaseHTTPRequestHandler, HTTPServer
+from xml.sax.saxutils import escape
+
+from app.chat.whatsapp import verify_signature
+
+API = "https://api.twilio.com/2010-04-01/Accounts/{sid}/Calls"
+
+
+def twiml_hello(base: str) -> str:
+    return (
+        "<Response>"
+        "<Say language='en-IN'>Hello. This is a test call from the delivery rescue project. "
+        "There is no delivery, and nothing will be booked.</Say>"
+        f"<Gather input='speech' action='{escape(base)}/speech' method='POST' language='en-IN' "
+        "speechTimeout='auto' timeout='8'>"
+        "<Say language='en-IN'>After the tone, say one short sentence, for example: I want it tomorrow evening.</Say>"
+        "</Gather>"
+        f"<Redirect method='POST'>{escape(base)}/keypad</Redirect>"
+        "</Response>"
+    )
+
+
+def twiml_keypad(base: str, heard: str) -> str:
+    gather = (
+        f"<Gather input='dtmf' numDigits='1' action='{escape(base)}/key' method='POST' timeout='10'>"
+        "<Say language='en-IN'>Thank you. Now press the number 5 on your keypad.</Say></Gather>"
+    )
+    return f"<Response><Say language='en-IN'>{heard}</Say>{gather}<Hangup/></Response>"
+
+
+def twiml_bye(said: str) -> str:
+    return f"<Response><Say language='en-IN'>{said} Goodbye.</Say><Hangup/></Response>"
+
+
+class Test:
+    def __init__(self, token: str, public: str) -> None:
+        self.token, self.public = token, public.rstrip("/")
+        self.speech: str | None = None
+        self.key: str | None = None
+        self.seen: set[str] = set()
+        self.done = threading.Event()
+        self.refused = 0
+
+
+def handler(t: Test) -> type[BaseHTTPRequestHandler]:
+    class H(BaseHTTPRequestHandler):
+        def log_message(self, *a: object) -> None:  # no access log: it would hold numbers
+            pass
+
+        def do_POST(self) -> None:
+            raw = self.rfile.read(int(self.headers.get("Content-Length") or 0)).decode("utf-8", "replace")
+            params = dict(urllib.parse.parse_qsl(raw, keep_blank_values=True))
+            sig = self.headers.get("X-Twilio-Signature", "")
+            if not sig or not verify_signature(t.token, t.public + self.path, params, sig):
+                t.refused += 1
+                self.send_response(403)
+                self.end_headers()
+                return
+            if self.path == "/speech":
+                t.speech = params.get("SpeechResult", "")
+                conf = params.get("Confidence", "?")
+                body = twiml_keypad(t.public, "I heard you." if t.speech else "I did not catch that.")
+                print(f"  spoken reply: {t.speech!r} (confidence {conf})")
+            elif self.path == "/keypad":
+                body = twiml_keypad(t.public, "I did not hear a spoken reply.")
+            elif self.path == "/key":
+                t.key = params.get("Digits", "")
+                print(f"  key press: {t.key!r}")
+                body = twiml_bye("I got your key press." if t.key else "I did not get a key press.")
+                t.done.set()
+            else:
+                body = twiml_hello(t.public)
+            data = body.encode()
+            self.send_response(200)
+            self.send_header("Content-Type", "text/xml")
+            self.send_header("Content-Length", str(len(data)))
+            self.end_headers()
+            self.wfile.write(data)
+
+    return H
+
+
+def tunnel(port: int) -> tuple[subprocess.Popen[str], str]:
+    p = subprocess.Popen(
+        ["cloudflared", "tunnel", "--url", f"http://localhost:{port}"],  # noqa: S607
+        stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True,
+    )  # fmt: skip
+    assert p.stderr is not None
+    deadline = time.time() + 40
+    for line in p.stderr:
+        m = re.search(r"https://[a-z0-9-]+\.trycloudflare\.com", line)
+        if m:
+            return p, m.group(0)
+        if time.time() > deadline:
+            break
+    p.terminate()
+    raise SystemExit(
+        "could not open a temporary public address (is cloudflared installed?). Use --public-url."
+    )
+
+
+def place_call(sid: str, token: str, to: str, from_: str, url: str) -> str:
+    body = urllib.parse.urlencode({"To": to, "From": from_, "Url": url, "Method": "POST"}).encode()
+    auth = "Basic " + base64.b64encode(f"{sid}:{token}".encode()).decode()
+    req = urllib.request.Request(API.format(sid=sid) + ".json", data=body, headers={"Authorization": auth})
+    try:
+        with urllib.request.urlopen(req, timeout=20) as r:  # noqa: S310
+            return str(json.loads(r.read())["sid"])
+    except urllib.error.HTTPError as e:
+        raise SystemExit(f"Twilio refused the call: HTTP {e.code} {e.read().decode()[:300]}") from None
+
+
+def call_status(sid: str, token: str, call: str) -> str:
+    auth = "Basic " + base64.b64encode(f"{sid}:{token}".encode()).decode()
+    req = urllib.request.Request(API.format(sid=sid) + f"/{call}.json", headers={"Authorization": auth})
+    with urllib.request.urlopen(req, timeout=20) as r:  # noqa: S310
+        d = json.loads(r.read())
+    return f"{d.get('status')} ({d.get('duration')} s)"
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--to", required=True, help="your verified number, like +91XXXXXXXXXX")
+    ap.add_argument("--port", type=int, default=8787)
+    ap.add_argument("--public-url", help="a public https address that reaches this machine's port")
+    a = ap.parse_args()
+    sid, token = os.environ.get("TWILIO_ACCOUNT_SID", ""), os.environ.get("TWILIO_AUTH_TOKEN", "")
+    from_ = os.environ.get("TWILIO_VOICE_FROM", "")
+    if not (sid and token and from_):
+        raise SystemExit("set TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN and TWILIO_VOICE_FROM")
+    test = Test(token, "")
+    proc: subprocess.Popen[str] | None = None
+    public = a.public_url
+    if not public:
+        proc, public = tunnel(a.port)
+    test.public = public.rstrip("/")
+    server = HTTPServer(("127.0.0.1", a.port), handler(test))
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    print("Calling your number now (answer it)...")
+    call = place_call(sid, token, a.to, from_, test.public + "/hello")
+    ok = test.done.wait(timeout=150)
+    time.sleep(3)
+    print(f"call status: {call_status(sid, token, call)}")
+    print(f"signature refusals: {test.refused}")
+    print(
+        "RESULT: "
+        + ("rang, spoke and read the key press" if ok and test.key else "the call did not finish; see above")
+    )
+    server.shutdown()
+    if proc:
+        proc.terminate()
+    sys.exit(0 if ok else 1)
+
+
+if __name__ == "__main__":
+    main()
