@@ -102,6 +102,13 @@ def handler(t: Test) -> type[BaseHTTPRequestHandler]:
                 flush=True,
             )
             if not good:
+                print(
+                    "    header names:",
+                    ", ".join(sorted(self.headers.keys())),
+                    "\n    field names:",
+                    ", ".join(sorted(params)),
+                    flush=True,
+                )  # names only, never values
                 t.refused += 1
                 self.send_response(403)
                 self.end_headers()
