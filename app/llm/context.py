@@ -26,6 +26,7 @@ KINDS = {
     "never_ordered": "says they did not order it",
     "abuse": "was abusive",
     "complaint": "complained",
+    "dispute": "says the recorded attempt did not happen that way",
     "concession": "asked for a refund, discount or free delivery",
     "time": "gave a clock time",
     "off_topic": "sent something unrelated",

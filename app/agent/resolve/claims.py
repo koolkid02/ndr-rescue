@@ -12,6 +12,7 @@ from typing import Literal
 
 import regex
 
+from app.agent.resolve.questions import refusal_is_not_a_claim
 from app.privacy.scripts import normalize
 
 Claim = Literal["none", "refusal", "never_ordered", "abuse", "address_wrong"]
@@ -133,8 +134,12 @@ def detect_claim(text: str) -> tuple[Claim, str]:
         return "abuse", "CLAIM-ABUSE-01"
     if _NEVER_ORDERED.search(flat):
         return "never_ordered", "CLAIM-NEVER-01"
-    for clause in regex.split(r"[,.;!?।\n]+", flat):
-        if _REFUSAL.search(clause) and not _MONEY.search(clause):
+    for clause, end in regex.findall(r"([^,.;!?।\n]+)([,.;!?।\n]*)", flat):
+        if (
+            _REFUSAL.search(clause)
+            and not _MONEY.search(clause)
+            and not refusal_is_not_a_claim(clause, "?" in end)  # "I never refused it", "who refused it?"
+        ):
             return "refusal", "CLAIM-REFUSAL-01"
     if _ADDRESS_WRONG.search(flat):
         return "address_wrong", "CLAIM-ADDRESS-01"

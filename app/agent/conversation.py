@@ -68,6 +68,11 @@ class Conversation:
     free_streak: int = 0  # model-written (FREE) replies in a row; two, and the fixed question comes back
     reminders: bool = False  # polled and WhatsApp cases get one reminder; eval-hook cases never do
     pin_unverified: bool = False  # a typed pincode the TMS could not check yet: kept, and checked again
+    addr_check: bool = False  # we showed the address (city and pincode) and asked if it is right
+    disputed: bool = False  # the customer has said the recorded attempt did not happen that way
+    last_base: list[str] = field(default_factory=list)  # what the previous turn said, before any rewording
+    dup_streak: int = 0  # turns in a row the same sentence was about to be sent again
+    last_help: bool = False  # the last thing we said was what we can help with
     awaiting_city: bool = False  # we just asked for the city: a short plain reply is that city
 
     def context(

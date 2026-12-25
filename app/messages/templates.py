@@ -386,6 +386,10 @@ T.update(
     }
 )
 
+from app.messages.answers import ANSWERS  # noqa: E402  (answers to questions about the order)
+
+T.update(ANSWERS)
+
 # The question a reply repeats, so it is asked in the shorter wording the second time in a row.
 AGAIN_OF: Final[dict[str, str]] = {"confirm_from_time": "confirm"}
 

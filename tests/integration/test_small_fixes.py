@@ -35,7 +35,7 @@ def test_the_same_question_is_never_sent_three_times() -> None:
     env = Env(lang="en")
     cid = env.start()["conversation_id"]
     first, second, third = (env.say(cid, "30th")[0] for _ in range(3))
-    assert first == second  # the first repeat is allowed
+    assert second != first and second.endswith(first)  # never the same sentence twice in a row: reworded
     assert third != second and "NDR team" in third  # the third is a person, not the same sentence again
     assert env.app.state.conn.execute("SELECT COUNT(*) FROM handoffs").fetchone()[0] == 1
 

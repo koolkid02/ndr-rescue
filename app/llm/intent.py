@@ -14,10 +14,14 @@ from app.privacy.safe_text import SafeText
 Intent = Literal[
     "opt_out", "reschedule", "address", "payment", "refusal", "never_ordered",
     "abuse", "complaint", "off_topic", "confirm_yes", "confirm_no", "other",
+    "dispute", "ask_address", "ask_when_came", "ask_why_failed", "ask_who_refused", "ask_what_ordered",
+    "ask_how_much", "ask_where_is", "ask_when_arrive", "ask_courier", "ask_driver",
 ]  # fmt: skip
 INTENTS: tuple[str, ...] = (
     "opt_out", "reschedule", "address", "payment", "refusal", "never_ordered",
     "abuse", "complaint", "off_topic", "confirm_yes", "confirm_no", "other",
+    "dispute", "ask_address", "ask_when_came", "ask_why_failed", "ask_who_refused", "ask_what_ordered",
+    "ask_how_much", "ask_where_is", "ask_when_arrive", "ask_courier", "ask_driver",
 )  # fmt: skip
 Status = Literal["ok", "timeout", "error", "invalid", "low_confidence", "circuit_open", "skipped"]
 

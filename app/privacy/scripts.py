@@ -43,7 +43,11 @@ _HINGLISH = frozenset(
     """hai hain nahi nahin kal parso aaj ghar bhej bhejna bhejo bhej karo kar band mat kyun
     ka ki ke ko mein pe par haan theek sahi galat paas subah dopahar shaam raat mujhe mera
     meri aap tum chahiye abhi baad wala wali naam dena denge denge bhi toh lekin aur nahi
-    pehle phir hoga hogi tha thi kaun kaise kitna bhai bhaiya yaar ji""".split()
+    pehle phir hoga hogi tha thi kaun kaise kitna bhai bhaiya yaar ji
+    kisne kisko kisi kab kahan kidhar kya kyu kyon kitne tak aayega aaega aayegi milega milegi mila
+    mana inkaar kiya kiye hua hui hue bheja bheje saman samaan paisa paise batao bataiye bataye dijiye
+    dijie aaya aaye aayi
+    gaye gaya pahuncha pahunch wapas diya lena padega padegi jayega jayegi""".split()
 )
 
 

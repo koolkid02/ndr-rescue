@@ -474,3 +474,57 @@ def mark_reminded(conn: sqlite3.Connection, case_id: str, desk_due: datetime) ->
 
 def case_exists_for_ndr(conn: sqlite3.Connection, ndr_id: str) -> bool:
     return conn.execute("SELECT 1 FROM cases WHERE ndr_id = ?", (ndr_id,)).fetchone() is not None
+
+
+@dataclass(frozen=True)
+class OrderFacts:
+    """What we hold about the order and may tell the customer. The address is only its city and pincode."""
+
+    reason_code: str
+    attempt_no: int
+    attempted_at: str
+    payment_mode: str
+    cod_amount: int | None
+    items: tuple[tuple[str, int], ...]  # (name, quantity)
+    city: str
+    pincode: str
+
+
+def order_facts(conn: sqlite3.Connection, case_id: str) -> OrderFacts | None:
+    row = conn.execute(
+        "SELECT n.reason_code, n.attempt_no, n.attempted_at, s.payment_mode, s.cod_amount, s.items_json,"
+        " s.awb"
+        " FROM cases k JOIN ndr_events n ON n.ndr_id = k.ndr_id JOIN shipments s ON s.awb = n.shipment_awb"
+        " WHERE k.id = ?",
+        (case_id,),
+    ).fetchone()
+    if row is None:
+        return None
+    try:
+        raw_items = json.loads(row[5] or "[]")
+    except ValueError:
+        raw_items = []
+    items = tuple(
+        (
+            str(i.get("name", "")) if isinstance(i, dict) else str(i),
+            int(i.get("qty", 1) or 1) if isinstance(i, dict) else 1,
+        )
+        for i in raw_items
+        if (isinstance(i, dict) and i.get("name")) or (isinstance(i, str) and i)
+    )
+    addr = (
+        conn.execute(
+            "SELECT city, pincode FROM pii_addresses WHERE shipment_awb = ? AND confirmed_at IS NOT NULL"
+            " ORDER BY version DESC LIMIT 1",
+            (row[6],),
+        ).fetchone()
+        or conn.execute(
+            "SELECT city, pincode FROM pii_addresses WHERE shipment_awb = ? AND source = 'tms'"
+            " ORDER BY version LIMIT 1",
+            (row[6],),
+        ).fetchone()
+    )
+    return OrderFacts(
+        str(row[0]), int(row[1]), str(row[2]), str(row[3] or ""), row[4], items,
+        str(addr[0] or "") if addr else "", str(addr[1] or "") if addr else "",
+    )  # fmt: skip

@@ -429,3 +429,28 @@ again; a 5xx or network error waits 1 s. Four tries, then it gives up and logs t
 4xx are not retried. **Why.** Several short messages in a row arrive out of order or trip the sender's rate limit.
 **Cost.** A turn that needs a model call plus the 3 s gap feels slower; the web chat and the eval hooks are not
 touched (they still return a list of replies).
+
+## D34. The chat answers first (2026-12-25, branch `chat-ux`)
+**Questions about the order** (which address, when did you come, why did it fail, who refused it, what did I order, how
+much, where is it, when will it come, which courier, the driver's number) are recognised by local rules in English,
+Hinglish, Hindi and Tamil (`resolve/questions.py`) and answered by code from the order and what the TMS gave us
+(`app/agent/answers.py`, `app/messages/answers.py`). The answer comes first, then the usual question (a day and slot).
+A fact we do not hold (the courier's name) says so and offers a person; a driver's number is never given; the address is
+shown as city and pincode only, then "Is that right? YES or NO to change it" (a bare NO starts the address flow, a YES
+does nothing more). None of this reaches Gemini: a rules hit makes no model call, and an address case sends no text.
+**Gemini** may also name these questions (intents `ask_*`, and `dispute`) when the rules did not; it is still shown only
+masked text, its own words are thrown away for these intents, and code writes the facts. The prompt changed, so the
+prompt version changed: rerun the model evals. **A dispute** ("I was home", "nobody came", "nobody called", "I never
+refused it", "maine mana nahi kiya") gets an apology, what the courier recorded (worded as a record, blaming no one), and
+the day-and-slot question; the timeline says "customer disputes the attempt", the console can filter on it and counts it.
+**The refusal bug.** A refusal claim now needs the customer as the subject, not negated, not a question: "I never refused
+it" and "who refused it?" no longer offer a return. **Spelling slips** (`resolve/typos.py`): a word list for the short
+ones (tday, 2day, tmrw, kl, evng, mrng, eve, sham, shyam ...), careful fuzzy matching only for words of 6+ letters, only
+for date/slot/clock reading (STOP and yes/no see the customer's own words); the confirmation step stays, so a wrong guess
+cannot book. **Never the same sentence twice in a row:** the second time it is reworded with a short lead, a question still
+not understood then gets "what I can help with, or a person", and if that was just said, a person takes over. This changes
+the old rule that allowed one verbatim repeat; four tests were updated. **"Person"** (a clear request) hands over.
+**Hinglish detection** gained common romanised-Hindi words (kisne, kab, aayega, mana ...) so short Hinglish questions are
+answered in Hinglish. **Phrasing check:** 30 fresh phrasings, written after the rules: 20 of 30 on first run, 30 of 30
+after adding the missing forms by cause (inflections of "which", contractions, filler words, compound verbs); so 30 of 30
+is optimistic. Rules-only evals did not move: 93.5% samples, 83.1% held-out messages, 85.0% conversations.

@@ -20,9 +20,11 @@ from app.agent.resolve.clock import resolve_clock
 from app.agent.resolve.dates import DateResolution, resolve_date
 from app.agent.resolve.intent import detect_confirmation, detect_opt_out
 from app.agent.resolve.payment import Payment, detect_payment, without_money_dates
+from app.agent.resolve.questions import InfoQ, detect_dispute, detect_info_question, detect_person_request
 from app.agent.resolve.slots import resolve_slot
 from app.agent.resolve.smalltalk import Smalltalk, detect_smalltalk
 from app.agent.resolve.types import Confirmation, OptOut, Slot, Unknown
+from app.agent.resolve.typos import fix_typos
 
 PincodeState = Literal[
     "missing", "ambiguous", "invalid_format", "valid_format", "serviceable", "not_serviceable", "unknown"
@@ -55,6 +57,11 @@ class SafeFields:
     )
     claim_hint: Claim = "none"  # refusal, never_ordered or abuse, from the rules alone
     smalltalk: Smalltalk = "none"  # hello, who, bot, scam: a fixed reply, no model
+    info_q: InfoQ = (
+        "none"  # a question about the order (address, courier, amount ...): answered by code from the order
+    )
+    wants_person: bool = False  # "talk to a person": a handoff, never a guess
+    dispute: bool = False  # "I was home", "nobody came", "I never refused": the customer disputes the attempt
     time_hint: ClockHint = "none"  # mapped (slot came from a clock time), night, ask (am/pm unclear)
 
 
@@ -88,12 +95,15 @@ def _chatter(text: str, slot_known: bool, d: DateResolution) -> bool:
 
 
 def resolve(text: str, today: date, pincodes: PincodeChecker | None = None) -> Resolution:
-    d = resolve_date(without_money_dates(text)[0], today)  # a day tied to money is not a delivery day
-    s = resolve_slot(text)
-    if not isinstance(d.value, str) and _chatter(text, s.value != "unknown", d):
+    when = fix_typos(
+        text
+    )  # "tday evng": dates, slots and clock times are read from the spelled-properly copy
+    d = resolve_date(without_money_dates(when)[0], today)  # a day tied to money is not a delivery day
+    s = resolve_slot(when)
+    if not isinstance(d.value, str) and _chatter(when, s.value != "unknown", d):
         d = DateResolution("unknown", "DATE-CHATTER-01", "off_topic_question")
     word = s.value if s.value != "unknown" else ("night" if s.reason == "slot_not_offered" else None)
-    clock = resolve_clock(text, word)
+    clock = resolve_clock(when, word)
     slot_value = s.value
     if clock.hint == "mapped" and s.value == "unknown":
         slot_value = clock.slot  # type: ignore[assignment]
@@ -105,6 +115,7 @@ def resolve(text: str, today: date, pincodes: PincodeChecker | None = None) -> R
     pay, pay_rule = detect_payment(text)
     claim, claim_rule = detect_claim(text)
     talk, talk_rule = detect_smalltalk(text)
+    info, info_rule = detect_info_question(text)
     addr = extract_address(text)
 
     pin: PincodeState
@@ -128,6 +139,7 @@ def resolve(text: str, today: date, pincodes: PincodeChecker | None = None) -> R
         ResolveDecision("payment", pay_rule, pay),
         ResolveDecision("claim", claim_rule, claim),
         ResolveDecision("smalltalk", talk_rule, talk),
+        ResolveDecision("info_q", info_rule, info),
         ResolveDecision("pincode", "ADDR-PIN-STATUS-01", pin),
         *(ResolveDecision("address", r, "ok") for r in addr.rule_ids),
     ]
@@ -147,6 +159,9 @@ def resolve(text: str, today: date, pincodes: PincodeChecker | None = None) -> R
             refund_ask=detect_refund_ask(text),
             time_hint=time_hint,
             smalltalk=talk,
+            info_q=info,
+            dispute=detect_dispute(text),
+            wants_person=detect_person_request(text),
         ),
         addr.parts,
         tuple(decisions),

@@ -12,6 +12,8 @@ from app.messages.templates import LANGS, SLOT_WORDS, T, fmt_date, render
 FIELDS = {
     "brand": "Wakefit", "item": "Kurta", "amount": "399", "date": "Tue 22 Dec", "slot": "evening",
     "address": "Flat 12, Gandhi Nagar, 560038", "missing": "pincode|landmark",
+    "reason": "cash was not ready", "where": "Mumbai, 400013", "items": "Kurta",
+    "when": "Sun 20 Dec, about 3:30 pm",
 }  # fmt: skip
 PROMISES = (
     "refund", "discount", "free", "cashback", "offer", "compensat", "waive",  # English and Hinglish

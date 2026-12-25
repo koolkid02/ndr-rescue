@@ -82,6 +82,7 @@
       <option>prepaid</option><option>rto</option><option>opt_out</option><option>closed_politely</option><option>no_reply</option>
       <option>closed_no_tms_change</option></select>
     <label><input id="f_desk" type="checkbox"> Needs desk</label>
+    <label><input id="f_dispute" type="checkbox"> Disputes the attempt</label>
   </div>
   <div class="cols">
     <div class="card"><table><thead><tr><th>AWB</th><th>Brand</th><th>Reason</th><th>State</th><th>Outcome</th><th>Lang</th><th>Last activity</th></tr></thead>
@@ -110,7 +111,7 @@ async function refresh() {
   try {
     const p = new URLSearchParams();
     for (const k of ["state", "reason", "language", "outcome"]) if ($("f_" + k).value) p.set(k, $("f_" + k).value);
-    if ($("q").value) p.set("q", $("q").value); if ($("f_desk").checked) p.set("needs_desk", "true");
+    if ($("q").value) p.set("q", $("q").value); if ($("f_desk").checked) p.set("needs_desk", "true"); if ($("f_dispute").checked) p.set("disputed", "true");
     const [cases, m] = await Promise.all([api("/cases?" + p), api("/metrics" + ($("f_demo").checked ? "?include_demo=true" : ""))]);
     $("status").textContent = "Live · " + new Date().toLocaleTimeString(); $("status").className = "hint";
     drawMetrics(m); drawRows(cases);
@@ -122,7 +123,7 @@ const range = (w) => inr(w.low) + " – " + inr(w.high);
 function drawMetrics(m) {
   const t = m.minutes_to_resolve, items = [["Contacted", m.contacted], ["Resolved", m.resolved],
     ["Rescued (TMS confirmed)", m.rescued], ["Rescued %", m.rescued_pct == null ? "–" : m.rescued_pct + "%"],
-    ["With desk", m.with_desk], ["RTO", m.rto], ["Opted out", m.opted_out],
+    ["With desk", m.with_desk], ["Disputes the attempt", m.disputes], ["RTO", m.rto], ["Opted out", m.opted_out],
     ["Time to resolve (median)", t.median == null ? "–" : t.median + " min"], ["p90", t.p90 == null ? "–" : t.p90 + " min"],
     ["Solved without the desk", m.solved_without_desk_pct == null ? "–" : m.solved_without_desk_pct + "%"]];
   $("metrics").replaceChildren(...items.map(([l, v]) => { const d = el("div", "m"); d.append(el("b", "", v), el("span", "", l)); return d; }));
@@ -149,7 +150,7 @@ function drawMetrics(m) {
 function drawRows(cases) {
   $("rows").replaceChildren(...cases.map((c) => {
     const tr = el("tr", c.case_id === selected ? "sel" : ""); tr.onclick = () => { selected = c.case_id; drawDetail(c.case_id); refresh(); };
-    const st = el("span", "pill " + c.state, c.state + (c.assigned_to ? " · " + c.assigned_to : "") + (c.opted_out ? " · opted out" : ""));
+    const st = el("span", "pill " + c.state, c.state + (c.assigned_to ? " · " + c.assigned_to : "") + (c.opted_out ? " · opted out" : "") + (c.disputed ? " · disputes attempt" : ""));
     const cells = [c.awb, c.demo ? "DEMO · " + c.brand : c.brand, c.reason_code, st, c.outcome || "", c.language || "", when(c.last_at || c.created_at)];
     for (const v of cells) { const td = el("td"); v instanceof Node ? td.append(v) : (td.textContent = v); tr.append(td); }
     return tr;
@@ -252,7 +253,7 @@ $("tab_cases").onclick = () => showTab("cases"); $("tab_ai").onclick = () => sho
 $("ai_window").addEventListener("input", refreshAi); $("ai_demo").addEventListener("input", refreshAi);
 $("demo").onclick = async () => { try { const r = await api("/demo", { method: "POST" }); $("status").textContent = r.cases.length + " demo cases created (labelled DEMO)"; refresh(); } catch (e) { $("status").textContent = e.message; $("status").className = "err"; } };
 $("delivered").onclick = async () => { try { const r = await api("/refresh-delivery", { method: "POST" }); $("status").textContent = "Checked " + r.checked + ", delivered " + r.delivered; refresh(); } catch (e) { $("status").textContent = e.message; $("status").className = "err"; } };
-for (const id of ["q", "f_state", "f_reason", "f_language", "f_outcome", "f_desk", "f_demo"]) $(id).addEventListener("input", refresh);
+for (const id of ["q", "f_state", "f_reason", "f_language", "f_outcome", "f_desk", "f_dispute", "f_demo"]) $(id).addEventListener("input", refresh);
 if ($("token").value) $("connect").click();
 </script>
 </body>

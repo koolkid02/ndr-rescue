@@ -17,6 +17,7 @@ from langgraph.graph import END, START, StateGraph
 
 from app.agent import address_actions
 from app.agent.address_flow import AddressView
+from app.agent.answers import answer_keys, dispute_key
 from app.agent.conversation import Conversation
 from app.agent.decide import REPEATS, Action, Booked, decide
 from app.agent.reply_policy import QUESTION_FOR, Policy, choose, reject_reason
@@ -27,6 +28,7 @@ from app.agent.rules import DEFAULT_CUTOFFS, Cutoffs, RuleViolation, slots_left_
 from app.db import conversations as db
 from app.llm.context import case_for_model
 from app.llm.intent import IntentClassifier, IntentRequest
+from app.messages.answers import REPEAT_LEAD
 from app.messages.templates import AGAIN_OF, again_key, fmt_date, render
 from app.privacy.masker import mask_turn
 from app.privacy.model_gate import Purpose, address_detected, customer_text_for_model
@@ -43,6 +45,23 @@ ASKS = frozenset({
     "slot_passed", "offer_prepaid", "propose_prepaid", "confirm", "confirm_from_time",
     "ask_address", "offer_options", "propose_rto", "bad_pincode", "pincode_not_served",
 })  # fmt: skip
+_NO_ANSWER = frozenset(
+    {
+        "opt_out",
+        "handoff",
+        "handoff_change",
+        "soft_stop",
+        "no_reply",
+        "write",
+        "pay_write",
+        "rto_write",
+        "address_write",
+        "address_settle",
+        "checking",
+        "rto_done",
+    }
+)  # kinds that end or write something: a question asked alongside is not answered in front of them
+_NO_REPEAT_CHECK = frozenset({"handoff", "handoff_change", "stop_ack", "done", "rto_done"})
 _NO_CONCESSION_REPLY = frozenset({"opt_out", "handoff", "handoff_change", "soft_stop", "no_reply"})
 
 
@@ -61,6 +80,8 @@ class TurnState(TypedDict, total=False):
     claim: str | None
     model_text: str | None
     model_chat: bool
+    info_q: str  # a question about the order the model recognised (rules did not)
+    dispute: bool  # the model recognised a dispute of the attempt
     date_reason: str
     action: Action
     reply_keys: list[tuple[str, dict[str, str]]]
@@ -132,6 +153,15 @@ def build_graph(rt: Runtime) -> Any:
         f = res.safe
         if f.confirmation != "unknown" and not yes_no_pending(conv):
             f = replace(f, confirmation="unknown")  # "the size is wrong" is not a no: nobody asked yes or no
+        if (
+            conv.addr_check
+        ):  # "is that right?": a yes is taken, a bare no starts the address flow, anything else moves on
+            says_when = not isinstance(f.date, str) or f.slot != "unknown"
+            if f.confirmation == "no" and not says_when:
+                f = replace(f, claim_hint="address_wrong", confirmation="unknown")
+            elif f.confirmation != "unknown":
+                f = replace(f, confirmation="unknown")
+            conv.addr_check = False
         by = {d.field: d for d in res.decisions}
         found: list[tuple[str, str, str]] = []
         if not isinstance(f.date, str):
@@ -168,6 +198,11 @@ def build_graph(rt: Runtime) -> Any:
         if f.smalltalk != "none":  # hello, who are you, a bot, a scam: fixed replies, the rules know
             audit(conv, state, "classify", "rules", {"intent": f"smalltalk:{f.smalltalk}"})
             return no_claim
+        if (
+            f.info_q != "none" or f.dispute or f.wants_person
+        ):  # a question about the order, a dispute, a person
+            audit(conv, state, "classify", "rules", {"intent": f.info_q if f.info_q != "none" else "dispute"})
+            return no_claim  # the rules know: answered by code from the order, no model
         if rt.classifier is None:
             return no_claim
         partial = conv.partial_day is not None or conv.partial_slot is not None
@@ -221,6 +256,17 @@ def build_graph(rt: Runtime) -> Any:
         db.add_llm_call(rt.conn, conv.case_id, state["trace_id"], "classify", res, rt.clock())
         audit(conv, state, "classify", res.status, {"intent": res.intent, "confidence": res.confidence})
         claim = res.intent
+        if claim is not None and claim.startswith(
+            "ask_"
+        ):  # the model named a question: code writes the facts
+            return {
+                "claim": None,
+                "info_q": claim.removeprefix("ask_"),
+                "model_text": None,
+                "model_chat": False,
+            }
+        if claim == "dispute":
+            return {"claim": None, "dispute": True, "model_text": None, "model_chat": False}
         if claim == "opt_out" and res.confidence < rt.stop_confidence:
             claim = "opt_out_unsure"  # not sure enough to stop anyone: pause and flag the desk
         elif claim is None and res.low_intent == "opt_out":
@@ -255,6 +301,7 @@ def build_graph(rt: Runtime) -> Any:
         keys: list[tuple[str, dict[str, str]]] = []
         if a.kind not in REPEATS:
             conv.unclear = 0
+            conv.last_help = False
         match a.kind:
             case "opt_out":
                 keys += perform_opt_out(rt, conv, state["trace_id"], via="graph")
@@ -360,6 +407,28 @@ def build_graph(rt: Runtime) -> Any:
             keys.insert(0, (prefix, {}))
             if prefix != "no_concession":
                 conv.unclear = max(0, conv.unclear - 1)  # an answered question is not a miss
+        info_q = f.info_q if f.info_q != "none" else str(state.get("info_q", "none"))
+        disputed = f.dispute or bool(state.get("dispute"))
+        if (info_q != "none" or disputed) and a.kind not in _NO_ANSWER and not f.concession:
+            answers: list[
+                tuple[str, dict[str, str]]
+            ] = []  # answered first, from the order: then the usual question
+            if disputed:
+                answers.append(dispute_key(rt.conn, conv))
+                conv.disputed = True
+                audit(conv, state, "dispute", "customer_disputes_attempt", {})
+            if info_q != "none":
+                answers += answer_keys(rt.conn, conv, info_q)
+                if answers[-1][0] == "info_address" and conv.addr_stage == "none":
+                    conv.addr_check = True  # we asked "is that right?": a no starts the address flow
+            if prefix is None and a.why == "no_usable_details" and a.kind in ("clarify", "offer_options"):
+                conv.rto_stage = "none"  # a question or a dispute is never a reason to offer a return
+                if conv.stage == "confirming" and conv.proposal is not None:
+                    keys = [("confirm", {"date": fmt_date(conv.proposal.day), "slot": conv.proposal.slot})]
+                else:
+                    keys = [("ask_when", {})]
+            keys[0:0] = answers
+            conv.unclear = max(0, conv.unclear - 1)  # an answered question is not a miss
         if a.kind in ("propose", "ask_slot", "ask_day", "write") and conv.rto_stage == "confirm":
             conv.rto_stage = "none"  # they chose another day over the return
         if a.kind in ("propose", "ask_slot", "ask_day", "write") and conv.pay_stage in ("offer", "confirm"):
@@ -372,6 +441,7 @@ def build_graph(rt: Runtime) -> Any:
         conv.turns.extend(turn_kinds(state))  # after the model call: this turn is history for the next
         del conv.turns[:-12]
         texts: list[str] = []
+        bases: list[str] = []
         for key, extra in state.get("reply_keys", []):
             asked = key
             picked: tuple[str, str, Policy] | None = None
@@ -399,6 +469,28 @@ def build_graph(rt: Runtime) -> Any:
                 else:
                     template, shown = compose(rt, conv, key, extra)
                     used = Policy.FIXED
+            base = shown
+            if base in conv.last_base and asked not in _NO_REPEAT_CHECK:
+                # never the same sentence twice in a row: first the same question, reworded; then what we can
+                # help with; and if that was just said and it is still unclear, a person
+                conv.dup_streak += 1
+                if conv.last_help or asked == "help_menu":
+                    handoff(rt, conv, "repeated_question")
+                    key, extra, asked = "handoff", {}, "handoff"
+                    template, shown = compose(rt, conv, key, extra)
+                    used = Policy.FIXED
+                elif conv.dup_streak >= 2 and asked in ASKS:  # a question still not understood
+                    key, extra, asked = "help_menu", {}, "help_menu"
+                    conv.last_help = True
+                    template, shown = compose(rt, conv, key, extra)
+                    used = Policy.FIXED
+                else:
+                    leads = REPEAT_LEAD[conv.language if conv.language in REPEAT_LEAD else "en"]
+                    lead = leads[(conv.dup_streak - 1) % 2]
+                    template, shown = lead + template, lead + shown
+            else:
+                conv.dup_streak = 0
+            bases.append(base)
             if used is Policy.FREE:
                 conv.pending_key = conv.pending_key or key  # the model steered back to it: still pending
             elif asked != "handoff":
@@ -408,6 +500,7 @@ def build_graph(rt: Runtime) -> Any:
                 conv.unclear = max(0, conv.unclear - 1)  # an answered chat is not a miss
             db.add_agent_message(rt.conn, conv.case_id, template, conv.language, rt.clock(), rendered=shown)
             texts.append(shown)
+        conv.last_base = bases
         if conv.language:
             kept = conv.stage == "opted_out" and db.keeps_rescue(rt.conn, conv.case_id)
             db.set_case(  # a confirmed rescue stays resolved after a later STOP
@@ -468,6 +561,7 @@ def yes_no_pending(conv: Conversation) -> bool:
         or conv.rto_stage == "confirm"
         or conv.pay_stage in ("offer", "confirm")
         or conv.awaiting_city  # a bare yes or no is then not taken as the city
+        or conv.addr_check  # we showed the address (city and pincode) and asked: is that right?
     )
 
 
@@ -498,8 +592,10 @@ def turn_kinds(state: TurnState) -> list[tuple[str, str, str]]:
     if f.concession:
         out.append(("concession", "", ""))
     claim = f.claim_hint if f.claim_hint != "none" else (state.get("claim") or "none")
-    if f.smalltalk != "none":
+    if f.smalltalk != "none" or f.info_q != "none" or state.get("info_q", "none") != "none":
         out.append(("question", "", ""))
+    if f.dispute or state.get("dispute"):
+        out.append(("dispute", "", ""))
     if claim in ("refusal", "never_ordered", "abuse", "address_wrong", "off_topic", "complaint"):
         out.append((str(claim), "", ""))
     return out or [("other", "", "")]

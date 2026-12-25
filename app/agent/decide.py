@@ -90,6 +90,8 @@ def decide(
         return Action("no_reply", why="with_desk")
     if ctx.stage == "writing":
         return Action("checking", why="write_unsettled")  # never say "done" until the TMS shows it
+    if f.wants_person:
+        return Action("handoff", why="asked_for_person")  # a clear request for a person: one takes over
 
     view = view or AddressView(False, (), "", False)
     if claim == "abuse":

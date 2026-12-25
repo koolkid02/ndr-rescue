@@ -77,10 +77,14 @@ def test_a_mixed_line_that_asks_a_question_or_runs_on_is_dropped() -> None:
 def test_after_two_free_replies_in_a_row_the_fixed_question_comes_back() -> None:
     e, cid = chat(ScriptedModel(FREE_TEXT, chat=True))
     assert e.say(cid, CHAT) == [FREE_TEXT]
-    assert e.say(cid, "and how is the traffic these days?") == [FREE_TEXT]
+    second = e.say(cid, "and how is the traffic these days?")
+    assert (
+        len(second) == 1 and second[0].endswith(FREE_TEXT) and second[0] != FREE_TEXT
+    )  # never the same sentence twice
     third = e.say(cid, "any thoughts on the cricket match?")
     assert third[0] != FREE_TEXT and "Which day and time slot" in third[0]
-    assert e.say(cid, "ok and what about the news?") == [FREE_TEXT]  # the fixed question broke the streak
+    fourth = e.say(cid, "ok and what about the news?")  # the fixed question broke the streak
+    assert fourth == [FREE_TEXT] or fourth[0].endswith(FREE_TEXT)
 
 
 def test_hindi_text_is_used_for_a_hindi_customer_and_english_is_not() -> None:

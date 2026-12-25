@@ -63,11 +63,12 @@ def install(app: FastAPI, settings: Settings, service: ConversationService) -> N
     def cases(  # noqa: PLR0913
         _: str = Depends(desk_user), state: str | None = None, reason: str | None = None,
         language: str | None = None,
-        outcome: str | None = None, needs_desk: bool = False, q: str | None = None,
+        outcome: str | None = None, needs_desk: bool = False, disputed: bool = False, q: str | None = None,
         limit: Annotated[int, Query(le=500)] = 100, offset: int = 0,
     ) -> list[dict[str, object]]:  # fmt: skip
         return queries.list_cases(conn, state=state, reason=reason, language=language, outcome=outcome,
-                                  needs_desk=needs_desk, q=q, limit=limit, offset=offset)  # fmt: skip
+                                  needs_desk=needs_desk, disputed=disputed, q=q,
+                                  limit=limit, offset=offset)  # fmt: skip
 
     @router.get("/cases/{case_id}")
     def case(case_id: str, _: str = Depends(desk_user)) -> dict[str, object]:
