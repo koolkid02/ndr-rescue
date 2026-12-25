@@ -10,19 +10,22 @@ from __future__ import annotations
 from pathlib import Path
 
 from fastapi import APIRouter, FastAPI, HTTPException
-from fastapi.responses import HTMLResponse
+from fastapi.responses import HTMLResponse, Response
 from pydantic import BaseModel, Field
 
 from app.agent.service import ConversationNotFound, ConversationService
 
 PAGE = Path(__file__).parent / "page.html"
+VOICE_DIR = Path(__file__).parent / "voice"
+VOICE_FILES = {"voice.js", "voice_dsp.js"}
+VOICE_TAG = '<script type="module" src="/voice-assets/voice.js"></script>\n</body>\n</html>'
 
 
 class Say(BaseModel):
     text: str = Field(min_length=1, max_length=1000)
 
 
-def install(app: FastAPI, service: ConversationService) -> None:
+def install(app: FastAPI, service: ConversationService, *, voice: bool = False) -> None:
     router = APIRouter(prefix="/api/chat")
 
     def case_of(token: str) -> str:
@@ -49,4 +52,16 @@ def install(app: FastAPI, service: ConversationService) -> None:
     @app.get("/c/{token}", response_class=HTMLResponse, include_in_schema=False)
     def page(token: str) -> str:
         case_of(token)
-        return PAGE.read_text(encoding="utf-8")
+        html = PAGE.read_text(encoding="utf-8")
+        if not voice:
+            return html  # off: the page is exactly what it was
+        return html.replace("</body>\n</html>", VOICE_TAG)
+
+    if voice:  # speech to text runs in the browser: these two files are all the server provides
+
+        @app.get("/voice-assets/{name}", include_in_schema=False)
+        def voice_asset(name: str) -> Response:
+            if name not in VOICE_FILES:
+                raise HTTPException(404)
+            body = (VOICE_DIR / name).read_text(encoding="utf-8")
+            return Response(body, media_type="text/javascript", headers={"Cache-Control": "no-cache"})

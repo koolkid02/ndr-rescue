@@ -30,6 +30,7 @@ class Settings:
     )
     saving_per_rescue_max: int = 200
     cost_target_per_rescue: float = 10.0  # rupees of running cost per rescue we aim to stay under
+    voice_enabled: bool = False  # VOICE_ENABLED: mic and read-aloud buttons on the customer chat page
     poller_enabled: bool = (
         False  # POLLER_ENABLED: start each open NDR once, with the TMS key from the environment
     )
@@ -104,6 +105,7 @@ class Settings:
             saving_per_rescue_min=int(e.get("SAVING_PER_RESCUE_MIN", "150")),
             saving_per_rescue_max=int(e.get("SAVING_PER_RESCUE_MAX", "200")),
             cost_target_per_rescue=float(e.get("COST_TARGET_PER_RESCUE", "10")),
+            voice_enabled=e.get("VOICE_ENABLED", "false").strip().lower() in ("1", "true", "yes", "on"),
             poller_enabled=e.get("POLLER_ENABLED", "false").strip().lower() in ("1", "true", "yes", "on"),
             tms_api_key=e.get("TMS_API_KEY", ""),
             poller_interval_seconds=float(e.get("POLLER_INTERVAL_SECONDS", "300")),

@@ -119,7 +119,7 @@ def create_app(
 
     eval_hooks.install(app, settings, service)
     console.install(app, settings, service)
-    web_chat.install(app, service)
+    web_chat.install(app, service, voice=settings.voice_enabled)
     whatsapp.install(app, settings, service, whatsapp_sender)
     return app
 

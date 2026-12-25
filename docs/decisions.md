@@ -429,3 +429,18 @@ again; a 5xx or network error waits 1 s. Four tries, then it gives up and logs t
 4xx are not retried. **Why.** Several short messages in a row arrive out of order or trip the sender's rate limit.
 **Cost.** A turn that needs a model call plus the 3 s gap feels slower; the web chat and the eval hooks are not
 touched (they still return a list of replies).
+
+## D31. Voice typing and read-aloud on the chat page (2026-12-25, paused, off by default)
+**Choice.** With `VOICE_ENABLED` on, the chat page gets a mic and a read-aloud button. Speech is turned into text on
+the device by `onnx-community/whisper-base` (revision pinned) through transformers.js 3.8.1 (version pinned), loaded
+on the first mic tap with a progress figure. The audio is mono, resampled to 16 kHz, silence-trimmed, capped at 20
+seconds, kept in memory and dropped once transcribed. It is never uploaded, stored or auto-sent: the text lands in the
+message box for the customer to edit and send. Nothing in the script can send anything (tests scan it), the server has
+no audio route, and the browser's own speech service is not used because it sends audio to a server. Read-aloud uses
+`speechSynthesis` with local voices only and hides itself when the device has none for the reply's script.
+**What a real Chrome run showed** (synthetic speech from macOS voices into the real recording path, not human voices):
+English was exact. Tamil, with Tamil chosen, was close (one word split). Hindi and Hinglish were not usable with the
+base model: Hindi came out in Urdu script, which our rules do not read; `whisper-small` gave Devanagari but is a
+250 MB first download and still misheard words. Language "Auto" picked English for Hindi, Hinglish and Tamil, so the
+page makes the customer choose. **Status.** Paused with the setting off; to make it ship-ready it needs a human-speech
+check in each language and a decision on the small model's download size.
