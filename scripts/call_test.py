@@ -89,8 +89,18 @@ def handler(t: Test) -> type[BaseHTTPRequestHandler]:
             raw = self.rfile.read(int(self.headers.get("Content-Length") or 0)).decode("utf-8", "replace")
             params = dict(urllib.parse.parse_qsl(raw, keep_blank_values=True))
             sig = self.headers.get("X-Twilio-Signature", "")
-            good = bool(sig) and verify_signature(t.token, t.public + self.path, params, sig)
-            print(f"  Twilio asked for {self.path}: signature {'ok' if good else 'REFUSED'}", flush=True)
+            host = self.headers.get("Host", "")
+            urls = [t.public + self.path, f"https://{host}{self.path}", f"http://{host}{self.path}"]
+            hit = next(
+                (i for i, u in enumerate(urls) if sig and verify_signature(t.token, u, params, sig)), -1
+            )
+            good = hit >= 0
+            print(
+                f"  Twilio asked for {self.path}: signature {'ok' if good else 'REFUSED'}"
+                f" (address matches: {host == t.public.removeprefix('https://')}, fields: {len(params)}, "
+                f"signature sent: {bool(sig)}, matched form: {hit})",
+                flush=True,
+            )
             if not good:
                 t.refused += 1
                 self.send_response(403)
