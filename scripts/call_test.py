@@ -150,16 +150,28 @@ def call_status(sid: str, token: str, call: str) -> str:
     return f"{d.get('status')} ({d.get('duration')} s)"
 
 
+def env(*names: str) -> str:
+    """The first of these environment variables that is set (the usual names, then the ones in your .env)."""
+    for n in names:
+        if os.environ.get(n):
+            return os.environ[n].strip()
+    return ""
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--to", required=True, help="your verified number, like +91XXXXXXXXXX")
     ap.add_argument("--port", type=int, default=8787)
     ap.add_argument("--public-url", help="a public https address that reaches this machine's port")
     a = ap.parse_args()
-    sid, token = os.environ.get("TWILIO_ACCOUNT_SID", ""), os.environ.get("TWILIO_AUTH_TOKEN", "")
-    from_ = os.environ.get("TWILIO_VOICE_FROM", "")
+    sid = env("TWILIO_ACCOUNT_SID", "Account_SID", "ACCOUNT_SID")
+    token = env("TWILIO_AUTH_TOKEN", "AUTH_TOKEN", "Auth_Token")
+    from_ = env("TWILIO_VOICE_FROM", "phone_number", "PHONE_NUMBER", "TWILIO_PHONE_NUMBER")
     if not (sid and token and from_):
-        raise SystemExit("set TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN and TWILIO_VOICE_FROM")
+        missing = [
+            n for n, v in (("account sid", sid), ("auth token", token), ("from number", from_)) if not v
+        ]
+        raise SystemExit("not found in the environment: " + ", ".join(missing))
     test = Test(token, "")
     proc: subprocess.Popen[str] | None = None
     public = a.public_url
