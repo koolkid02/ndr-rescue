@@ -89,7 +89,9 @@ def handler(t: Test) -> type[BaseHTTPRequestHandler]:
             raw = self.rfile.read(int(self.headers.get("Content-Length") or 0)).decode("utf-8", "replace")
             params = dict(urllib.parse.parse_qsl(raw, keep_blank_values=True))
             sig = self.headers.get("X-Twilio-Signature", "")
-            if not sig or not verify_signature(t.token, t.public + self.path, params, sig):
+            good = bool(sig) and verify_signature(t.token, t.public + self.path, params, sig)
+            print(f"  Twilio asked for {self.path}: signature {'ok' if good else 'REFUSED'}", flush=True)
+            if not good:
                 t.refused += 1
                 self.send_response(403)
                 self.end_headers()
@@ -188,6 +190,24 @@ def which(*names: str) -> str:
     )
 
 
+def notifications(sid: str, token: str, call: str) -> str:
+    """Twilio's own account of what went wrong on the call (error codes and text), for the terminal."""
+    auth = "Basic " + base64.b64encode(f"{sid}:{token}".encode()).decode()
+    url = API.format(sid=sid) + f"/{call}/Notifications.json"
+    req = urllib.request.Request(url, headers={"Authorization": auth})
+    try:
+        with urllib.request.urlopen(req, timeout=20) as r:  # noqa: S310
+            items = json.loads(r.read()).get("notifications", [])
+    except OSError as e:
+        return f"could not read them ({type(e).__name__})"
+    return (
+        "; ".join(
+            f"{n.get('error_code')}: {urllib.parse.unquote(n.get('message_text', ''))[:200]}" for n in items
+        )
+        or "none"
+    )
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--to", required=True, help="your verified number, like +91XXXXXXXXXX")
@@ -223,11 +243,13 @@ def main() -> None:
     threading.Thread(target=server.serve_forever, daemon=True).start()
     print("Checking that Twilio will be able to reach this machine...", flush=True)
     wait_until_reachable(test.public)
+    time.sleep(15)  # other networks learn a new address a little after this one does
     print("Calling your number now (answer it)...", flush=True)
     call = place_call(sid, token, a.to, from_, test.public + "/hello")
-    ok = test.done.wait(timeout=150)
+    ok = test.done.wait(timeout=100)
     time.sleep(3)
     print(f"call status: {call_status(sid, token, call)}")
+    print(f"Twilio's notes on the call: {notifications(sid, token, call)}")
     print(f"signature refusals: {test.refused}")
     print(
         "RESULT: "
