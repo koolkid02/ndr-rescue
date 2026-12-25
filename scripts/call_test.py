@@ -72,6 +72,9 @@ class Test:
         self.seen: set[str] = set()
         self.done = threading.Event()
         self.refused = 0
+        self.allow_unsigned = (
+            False  # --allow-unsigned: to find out why Twilio sent no signature; never for real use
+        )
 
 
 def handler(t: Test) -> type[BaseHTTPRequestHandler]:
@@ -110,9 +113,15 @@ def handler(t: Test) -> type[BaseHTTPRequestHandler]:
                     flush=True,
                 )  # names only, never values
                 t.refused += 1
-                self.send_response(403)
-                self.end_headers()
-                return
+                if t.allow_unsigned:
+                    print(
+                        "    DIAGNOSIS ONLY: answering an unsigned request anyway (--allow-unsigned)",
+                        flush=True,
+                    )
+                else:
+                    self.send_response(403)
+                    self.end_headers()
+                    return
             if self.path == "/speech":
                 t.speech = params.get("SpeechResult", "")
                 conf = params.get("Confidence", "?")
@@ -229,6 +238,9 @@ def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--to", required=True, help="your verified number, like +91XXXXXXXXXX")
     ap.add_argument("--port", type=int, default=8787)
+    ap.add_argument(
+        "--allow-unsigned", action="store_true", help="diagnosis only: answer unsigned requests too"
+    )
     ap.add_argument("--public-url", help="a public https address that reaches this machine's port")
     a = ap.parse_args()
     sid = env("TWILIO_ACCOUNT_SID", "Account_SID", "ACCOUNT_SID")
@@ -256,6 +268,7 @@ def main() -> None:
     if not public:
         proc, public = tunnel(a.port)
     test.public = public.rstrip("/")
+    test.allow_unsigned = a.allow_unsigned
     server = HTTPServer(("127.0.0.1", a.port), handler(test))
     threading.Thread(target=server.serve_forever, daemon=True).start()
     print("Checking that Twilio will be able to reach this machine...", flush=True)
