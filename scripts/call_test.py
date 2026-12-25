@@ -27,10 +27,13 @@ import threading
 import time
 import urllib.parse
 import urllib.request
+from pathlib import Path
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from xml.sax.saxutils import escape
 
-from app.chat.whatsapp import verify_signature
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))  # run from anywhere: find the app package
+
+from app.chat.whatsapp import verify_signature  # noqa: E402
 
 API = "https://api.twilio.com/2010-04-01/Accounts/{sid}/Calls"
 
