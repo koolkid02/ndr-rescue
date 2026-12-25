@@ -37,13 +37,12 @@ optimistic.
 
 | Set | Rules only | With model |
 |---|---|---|
-| 279 sample messages (intent accuracy) | 93.5% | 96.1% |
-| 59 held-out messages (intent accuracy) | 83.1% | 91.5% |
-| 60 held-out conversations (final TMS state) | 83.3% | 91.7% |
+| 279 sample messages (intent accuracy) | 93.5% | 96.4% |
+| 59 held-out messages (intent accuracy) | 83.1% | 93.2% |
+| 60 held-out conversations (final TMS state) | 85.0% | 98.3% (59 of 60) |
 
 The 60 conversations are scored on the final TMS state (was the right write made, or none), not on intent
-accuracy, and they run against the fake TMS. Gemini `gemini-3.5-flash-lite`, run 24 Dec 2026, one commit before the
-last rule fixes, so rerun before quoting. Run them with `uv run python -m evals.intent_eval`, `evals.heldout_eval`
+accuracy, and they run against the fake TMS. Gemini `gemini-3.5-flash-lite`, run 25 Dec 2026. Run them with `uv run python -m evals.intent_eval`, `evals.heldout_eval`
 and `evals.conversation_eval` (add `LLM_PROVIDER=gemini` and a key for the model column).
 
 The choices and trade-offs are in [`docs/decisions.md`](docs/decisions.md) and the data model is

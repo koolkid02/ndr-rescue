@@ -27,6 +27,14 @@ def _git(*args: str) -> str:
     return out.stdout.strip() if out.returncode == 0 else ""
 
 
+def _dirty() -> bool:
+    """Uncommitted changes, not counting the history file itself: a run appends to it, so the first run would
+    otherwise mark every later run of the same session as dirty."""
+    return bool(
+        _git("status", "--porcelain", "--untracked-files=no", "--", ":(top,exclude)evals/history.jsonl")
+    )
+
+
 def row(
     dataset: str, n: int, rules_only: dict[str, float], with_model: dict[str, float] | None, *,
     model: str, prompt_version: str, now: datetime | None = None,
@@ -34,9 +42,7 @@ def row(
     return {
         "date": (now or datetime.now(UTC)).isoformat(timespec="seconds"),
         "commit": _git("rev-parse", "--short", "HEAD") or "unknown",
-        "dirty": bool(
-            _git("status", "--porcelain", "--untracked-files=no")
-        ),  # scored with uncommitted changes
+        "dirty": _dirty(),  # scored with uncommitted changes
         "model": model if with_model is not None else "none",
         "prompt_version": prompt_version if with_model is not None else "-",
         "dataset": dataset,

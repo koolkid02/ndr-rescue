@@ -74,3 +74,32 @@ def test_the_row_helper_is_deterministic_for_a_given_time() -> None:
         now=datetime(2026, 12, 24, 9, 30, 15, tzinfo=UTC),
     )
     assert r["date"] == "2026-12-24T09:30:15+00:00" and r["with_model"] is None
+
+
+def test_dirty_ignores_the_history_file_but_not_other_changes(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import subprocess
+
+    from evals.history import _dirty
+
+    def git(*a: str) -> None:
+        subprocess.run(
+            ["git", "-c", "user.name=t", "-c", "user.email=t@t", *a],
+            cwd=tmp_path,
+            check=True,
+            capture_output=True,
+        )
+
+    (tmp_path / "evals").mkdir()
+    (tmp_path / "evals" / "history.jsonl").write_text("a\n")
+    (tmp_path / "code.py").write_text("x = 1\n")
+    git("init", "-q")
+    git("add", "-A")
+    git("commit", "-qm", "start")
+    monkeypatch.chdir(tmp_path)
+    assert _dirty() is False
+    (tmp_path / "evals" / "history.jsonl").write_text("a\nb\n")  # an earlier run appended a line
+    assert _dirty() is False
+    (tmp_path / "code.py").write_text("x = 2\n")  # a real change still counts
+    assert _dirty() is True

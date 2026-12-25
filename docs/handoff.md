@@ -30,14 +30,15 @@ uv run python -m evals.sample_chats --model stub   # 20 sample chats (or --model
 Each run appends a line to `evals/history.jsonl` (commit, date, prompt version, scores); the console's AI health tab
 reads it. Output with details goes to `evals/results/` (gitignored). `scripts/live_check.py` checks a deployed service.
 
-## Eval scores (Gemini gemini-3.5-flash-lite, prompt e982e341, 24 Dec 2026, one commit before the last rule fixes)
+## Eval scores (Gemini gemini-3.5-flash-lite, prompt e982e341, 25 Dec 2026, at `4bcb21e`)
 | Set | Rules only | With model |
 |---|---|---|
-| 279 samples | 93.5% | 96.1% |
-| 59 held-out messages | 83.1% | 91.5% |
-| 60 held-out conversations | 83.3% | 91.7% |
+| 279 samples | 93.5% | 96.4% |
+| 59 held-out messages | 83.1% | 93.2% |
+| 60 held-out conversations (final TMS state) | 85.0% | 98.3% (59 of 60) |
 
-Weakest: Tamil on the samples (91.5%) and English on the held-out messages (86.7%). Rerun before quoting.
+Weakest with the model: Hindi on the samples (93.2%) and Hinglish in the conversations (93.3%). The sets were written
+separately from the samples, but we fixed some bugs they exposed, by cause, so later scores are slightly optimistic.
 
 ## What is built
 - **Guard (`app/privacy`)**: local masking in six languages, fails closed; `SafeText` can only be made by the guard;
@@ -83,7 +84,6 @@ Weakest: Tamil on the samples (91.5%) and English on the held-out messages (86.7
 - Free-tier Gemini content may be used by Google to improve its products: use a paid key for real customers.
 
 ## Next, in order
-1. Rerun the three evals with the model after the latest merge, and commit `evals/history.jsonl`.
-2. The voice prompt (its own branch).
-3. A channel that reaches a real number; native-speaker review; Telugu and Kannada replies; per-brand config; the
+1. Voice on the chat page (branch `voice-chat`), then the call step (`call-step`).
+2. A channel that reaches a real number; native-speaker review; Telugu and Kannada replies; per-brand config; the
    runbook.
