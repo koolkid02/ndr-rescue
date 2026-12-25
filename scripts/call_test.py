@@ -79,6 +79,12 @@ def handler(t: Test) -> type[BaseHTTPRequestHandler]:
         def log_message(self, *a: object) -> None:  # no access log: it would hold numbers
             pass
 
+        def do_GET(self) -> None:  # lets the script check that the public address reaches this server
+            self.send_response(200)
+            self.send_header("Content-Length", "2")
+            self.end_headers()
+            self.wfile.write(b"ok")
+
         def do_POST(self) -> None:
             raw = self.rfile.read(int(self.headers.get("Content-Length") or 0)).decode("utf-8", "replace")
             params = dict(urllib.parse.parse_qsl(raw, keep_blank_values=True))
@@ -129,6 +135,20 @@ def tunnel(port: int) -> tuple[subprocess.Popen[str], str]:
     raise SystemExit(
         "could not open a temporary public address (is cloudflared installed?). Use --public-url."
     )
+
+
+def wait_until_reachable(public: str, seconds: int = 90) -> None:
+    """A new temporary address takes a little while to be found by everyone else: do not call before it is."""
+    deadline = time.time() + seconds
+    while time.time() < deadline:
+        try:
+            with urllib.request.urlopen(public + "/ping", timeout=5) as r:  # noqa: S310
+                if r.status == 200:
+                    return
+        except OSError:
+            pass
+        time.sleep(2)
+    raise SystemExit("the public address does not reach this machine yet; try again, or pass --public-url")
 
 
 def place_call(sid: str, token: str, to: str, from_: str, url: str) -> str:
@@ -201,7 +221,9 @@ def main() -> None:
     test.public = public.rstrip("/")
     server = HTTPServer(("127.0.0.1", a.port), handler(test))
     threading.Thread(target=server.serve_forever, daemon=True).start()
-    print("Calling your number now (answer it)...")
+    print("Checking that Twilio will be able to reach this machine...", flush=True)
+    wait_until_reachable(test.public)
+    print("Calling your number now (answer it)...", flush=True)
     call = place_call(sid, token, a.to, from_, test.public + "/hello")
     ok = test.done.wait(timeout=150)
     time.sleep(3)
